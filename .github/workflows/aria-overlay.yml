@@ -1,0 +1,14 @@
+name: aria-overlay
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile universal helper
+        run: |
+          cd mac-helper && bash build.sh
+          file "Aria Overlay.app/Contents/MacOS/AriaOverlay"
+          codesign -dv "Aria Overlay.app" 2>&1 | head -5
+      - uses: actions/upload-artifact@v4
+        with: { name: AriaOverlay, path: mac-helper/Aria Overlay.app }
