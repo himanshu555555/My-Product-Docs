@@ -47,7 +47,7 @@ build_arch() {
     echo "ScreenCaptureKit unavailable in this SDK for $arch; building with CG capture fallback (no CLT update needed)"
     cat /tmp/aria-build-${arch}.log
     # shellcheck disable=SC2086
-    swiftc $common main.swift -o "$out"
+    swiftc $common main.swift -o "$out" 2>/tmp/aria-build2.log || { grep -m 5 "error:" /tmp/aria-build2.log | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
   fi
 }
 # Build ONLY the host architecture. macOS 27.3 CLT ships arm64-only
