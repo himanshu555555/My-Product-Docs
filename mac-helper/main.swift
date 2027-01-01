@@ -21,6 +21,8 @@ import CoreImage
 import AVFoundation
 import Speech // v2.9.4 transcript hook, on-device only if already authorised
 import CryptoKit
+import IOKit.pwr_mgt
+import IOKit.ps
 #if canImport(ScreenCaptureKit)
 import ScreenCaptureKit
 #endif
@@ -1486,6 +1488,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         UserDefaults.standard.removeObject(forKey: "ariaLiveListening") // v1.22: live listening removed
         updateBarStatus()
         try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/.glide-intentional-quit") // build64 revive helper
+        updateKeepAwake(); Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.updateKeepAwake() }
         audit("launch accessibility=\(accessibilityTrusted) screenRecording=\(screenRecordingGranted) bundle=\(Bundle.main.bundleIdentifier ?? "?") path=\(Bundle.main.bundlePath)")
         // Re-check trust every 2s: granting in Settings takes effect live,
         // no relaunch needed for cursor control. Log every change.
@@ -1797,6 +1800,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "layoutMode": layoutMode, "layoutCorner": layoutCorner,
             "screenRecordingGranted": CGPreflightScreenCaptureAccess(),
             "accessibilityTrusted": accessibilityFullyTrusted(),
+            "keepAwake": keepAwakeEnabled && displayAssertion != 0, "onACPower": onACPower(),
             "layoutVerified": lastLayoutVerified, "layoutDetail": lastLayoutDetail,
         ]
         if let f = lastTalkFrame { state["talkFrame"] = norm(f) }
@@ -2323,6 +2327,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    // build64 keep-awake: prevent display+system sleep while
+    // Glide active on AC power (Himanshu unattended, charging).
+    var keepAwakeEnabled = UserDefaults.standard.object(forKey: "glideKeepAwake") as? Bool ?? true
+    var displayAssertion: IOPMAssertionID = 0
+    var systemAssertion: IOPMAssertionID = 0
+    func onACPower() -> Bool {
+        guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return true }
+        for src in list {
+            if let desc = IOPSGetPowerSourceDescription(info, src)?.takeUnretainedValue() as? [String: Any],
+               let state = desc[kIOPSPowerSourceStateKey as String] as? String {
+                return state == kIOPSACPowerValue as String
+            }
+        }
+        return true
+    }
+    func updateKeepAwake() {
+        let want = keepAwakeEnabled && onACPower()
+        if want && displayAssertion == 0 {
+            IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleDisplaySleep as CFString,
+                IOPMAssertionLevel(kIOPMAssertionLevelOn), "Glide keep screen awake" as CFString, &displayAssertion)
+            IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString,
+                IOPMAssertionLevel(kIOPMAssertionLevelOn), "Glide keep Mac awake" as CFString, &systemAssertion)
+            audit("keepAwake ON display+system sleep prevented on AC")
+        } else if !want && displayAssertion != 0 {
+            IOPMAssertionRelease(displayAssertion); displayAssertion = 0
+            if systemAssertion != 0 { IOPMAssertionRelease(systemAssertion); systemAssertion = 0 }
+            audit("keepAwake OFF")
+        }
+    }
     @objc func restartGlide() {
         // build63 root cause: terminate at 0.4s killed the process
         // before the 1.0s in-process relaunch ever fired, so Glide
@@ -6088,6 +6122,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             forceFreshFrame(); return "soundRestore-" + detail
         case "checkUpdate":
             checkForUpdate(); return "checkUpdate-started-build\(Self.glideBuild)"
+        case "keepAwakeOn":
+            keepAwakeEnabled = true; UserDefaults.standard.set(true, forKey: "glideKeepAwake"); updateKeepAwake()
+            return "keepAwake-on assertion=\(displayAssertion != 0) onAC=\(onACPower())"
+        case "keepAwakeOff":
+            keepAwakeEnabled = false; UserDefaults.standard.set(false, forKey: "glideKeepAwake"); updateKeepAwake()
+            return "keepAwake-off"
         case "closeTopmostWindow":
             // build64: close the topmost/frontmost window only,
             // never talking window, never Glide itself.
