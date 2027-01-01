@@ -2314,6 +2314,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    @objc func restartGlide() {
+        audit("restartGlide relaunching build=\(Self.glideBuild)")
+        let url = Bundle.main.bundleURL
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { NSApplication.shared.terminate(nil) }
+    }
     func menuWillOpen(_ menu: NSMenu) {
         accessibilityTrusted = accessibilityFullyTrusted()
         screenRecordingGranted = CGPreflightScreenCaptureAccess()
@@ -2369,6 +2377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let pro = NSMenuItem(title: "Proactive guidance: \(proactiveEnabled ? "ON" : "OFF")", action: #selector(toggleProactive), keyEquivalent: "")
         pro.state = proactiveEnabled ? .on : .off; menu.addItem(pro)
         menu.addItem(NSMenuItem(title: paused ? "Resume capture" : "Pause capture", action: #selector(togglePause), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Restart Glide", action: #selector(restartGlide), keyEquivalent: "")) // build61
         menu.addItem(NSMenuItem(title: "END Glide session", action: #selector(endSession), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Quit Glide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
@@ -5801,6 +5810,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             forceFreshFrame(); return "soundRestore-" + detail
         case "checkUpdate":
             checkForUpdate(); return "checkUpdate-started-build\(Self.glideBuild)"
+        case "restartGlide":
+            restartGlide(); return "restartGlide-relaunching"
         case "gesture":
             return showGesture(marks?.gestureName ?? "")
         case "roiFrame":
