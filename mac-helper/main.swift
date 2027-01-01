@@ -1676,7 +1676,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func glideOwnCGFrames() -> [(String, CGRect)] {
         let sf = (NSScreen.screens.first ?? NSScreen.main!).frame
         var out: [(String, CGRect)] = []
-        for (name, win) in [("bar", barWindow), ("cam-pip", camPipWindow)] {
+        for (name, win) in [("bar", barWindow), ("cam-pip", camPipWindow), ("caption", captionWindow)] {
             guard let win = win, win.isVisible else { continue }
             let f = win.frame
             out.append((name, CGRect(x: f.minX,
@@ -1748,6 +1748,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     + " reason=" + reason + " target=" + String(Int(p.x)) + "," + String(Int(p.y))
                 audit(d); details.append(d)
             }
+        }
+        if hit == "caption", let win = captionWindow, win.isVisible {
+            // Caption ignores mouse but visually obscures the
+            // typing/click target in frames: move it to the top.
+            var f = win.frame
+            f.origin.y = sf.maxY - f.height - 44
+            win.setFrame(f, display: true)
+            let d = "glide-caption-dodged reason=" + reason
+            audit(d); details.append(d)
         }
         if hit == "cam-pip", let win = camPipWindow, win.isVisible {
             // One unified box dodges to the opposite bottom corner
@@ -2733,8 +2742,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         return (true, "ok frontmost=\(front)")
     }
+    // v2.9.9 overlap fix (21:56 IST correction): stopped-typing
+    // was an OVERLAP problem. Talking/work/Glide windows over the
+    // typing point made the editor click land on the talking
+    // window, frontmost flipped, typing aborted; pin raising the
+    // talking window 0.4s after actions stole focus mid-setup.
+    // Before typing: tile work-left/talk-right if the target is
+    // obscured, dodge Glide chrome+caption, verify unobscured.
+    func ensureTypingTargetUnobscured(_ marks: Marks) -> String {
+        guard let pt = marks.pointer else { return "overlap-check-no-pointer" }
+        let p = cgPoint(for: pt)
+        var cleared: [String] = []
+        if let talk = talkingWindowCandidate(), talk.frame.insetBy(dx: -8, dy: -8).contains(p) {
+            audit("typing-target-obscured-by-talking-window target=\(Int(p.x)),\(Int(p.y)) tiling work-left talk-right")
+            if let work = splitWorkCandidate(), !CFEqual(work.win, talk.win) {
+                _ = windowMoveResize(move: Point(x: 0, y: 28), size: Size2(w: 740, h: 945), window: work.win)
+            }
+            _ = windowMoveResize(move: Point(x: 745, y: 28), size: Size2(w: 250, h: 945), window: talk.win)
+            cleared.append("talking-tiled-right")
+        }
+        let dodge = dodgeGlideChrome(awayFrom: p, reason: "typing-target-unobscured")
+        if !dodge.isEmpty { cleared.append(dodge) }
+        let stillTalk = talkingWindowCandidate().map { $0.frame.contains(p) } ?? false
+        let stillGlide = glideOwnHit(p, pad: 2) != nil
+        let detail = "typing-target-unobscured cleared=[\(cleared.joined(separator: ","))] stillTalk=\(stillTalk) stillGlide=\(stillGlide)"
+        audit(detail)
+        return detail
+    }
     func prepareTypingTarget(_ marks: Marks, text: String, done: @escaping (Bool, String) -> Void) {
-        // v2.9.2: typing target in the top zone dodges the bar first.
+        // Focus held from preparation, not just burst: pin/auto-
+        // adjust/auto-call must not raise/move windows meanwhile.
+        typingActive = true
+        _ = ensureTypingTargetUnobscured(marks)
         if let pt = marks.pointer { _ = dodgeGlideChrome(awayFrom: cgPoint(for: pt), reason: "typing-target") }
         if text.count > Self.longTypingThreshold,
            (marks.expectApp ?? "").isEmpty {
@@ -3552,6 +3591,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                             return
                         }
                         if !ok {
+                            self.typingActive = false
                             self.lastTypedChars = 0
                             self.audit("guard abort: typing skipped \(why)")
                             self.audit("typing guard mismatch; silent retry exhausted, no abort caption")
@@ -3577,6 +3617,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                             }
                         } else {
                             self.typeWithFocusCheck(t, attempt: 0, marks: marks) { typedOK, detail in
+                                self.typingActive = false
                                 self.sendAck(marks: marks, action: typedOK ? "type" : "guardMismatch", startedAt: actStart, detail: detail)
                             }
                         }
@@ -4412,7 +4453,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in self?.autoCallWindowTick() }
     }
     func autoCallWindowTick() {
-        guard !paused, !userControl, !killSwitch, !manualControl, !autoCallBusy,
+        guard !paused, !userControl, !killSwitch, !manualControl, !autoCallBusy, !typingActive,
               accessibilityTrusted, pendingAction == nil,
               Date().timeIntervalSince(lastAutoCallAt) > 4,
               Date().timeIntervalSince(lastUserMouseAt) > 1.2,
@@ -5063,6 +5104,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // is never closed, navigated, replaced or covered by work.
     @discardableResult
     func autoAdjustTalkingWindow(workAt pt: Point?, force: Bool = false) -> String {
+        if typingActive { return "talking-window-auto-adjust-held-typing" }
+        // Overlap at the action point bypasses throttle/sig cache:
+        // throttled adjust + click on talking window = abort.
+        var force = force
+        if let pt = pt, let hit = talkingWindowCandidate(),
+           hit.frame.contains(cgPoint(for: pt)) { force = true }
         if !force && Date().timeIntervalSince(lastSideAdjustAt) < 1.5 {
             return "talking-window-auto-adjust-throttled"
         }
