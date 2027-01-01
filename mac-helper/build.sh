@@ -19,8 +19,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.scrollstopper.aria-overlay</string>
 <key>CFBundleExecutable</key><string>Glide</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.0.5</string>
-<key>CFBundleVersion</key><string>63</string>
+<key>CFBundleShortVersionString</key><string>3.0.6</string>
+<key>CFBundleVersion</key><string>64</string>
 <key>CFBundleIconFile</key><string>Glide</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>LSUIElement</key><true/>
@@ -84,7 +84,10 @@ else
   # before). The v1.7 identifier-pinned designated requirement was
   # untested on a real Mac -- removed as a suspect variable. Grants may
   # need re-allow after an update; that is expected, not a failure.
-  codesign --force --deep --sign - "$APP"
+  # build64 TCC-stable: pin designated requirement to bundle id
+  # so Screen Recording/Accessibility grants survive self-updates
+  # (plain ad-hoc DR = cdhash, changed every build, reset TCC).
+  codesign --force --deep --sign - --requirements '=designated => identifier "com.scrollstopper.aria-overlay"' "$APP"
   echo "Signed ad-hoc (no stable identity found)"
 fi
 echo "Built $HOST_ARCH, macOS 11+: $APP"
