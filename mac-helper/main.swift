@@ -5692,12 +5692,23 @@ extension AppDelegate {
     @objc func showCamPipFromMenu() { camPipHidden = false; updateCamMicIndicators() }
     @objc func snapshotFromMenu() { _ = cameraSnapshot(source: "menu") }
     @objc func hideCamPip() {
-        if isRecording || voiceRecording {
-            showCaption("I will keep the one box visible while recording, so the red recording dot always shows.", at: nil, centre: true)
-            return
-        }
-        camPipHidden = true; camPipWindow?.orderOut(nil)
-        showCaption("I have hidden the camera box, and the camera is still on until you press CAM to turn it off.", at: nil, centre: true) }
+        // v2.9.9 defect: X moved the box instead of closing it
+        // (movable-by-background ate the click) and the box stayed
+        // visible with live feed after record stop + cam/mic off.
+        // X now CLOSES: recording stops, camera feed stops, mic
+        // off, box ordered out. Never relocate, never stay visible.
+        if isRecording { _ = stopRecording(reason: "cam-box-close", caption: true) }
+        if voiceRecording { _ = stopVoiceNote(reason: "cam-box-close") }
+        if camOn { _ = setCam(false, source: "cam-box-close") }
+        if micOn { _ = setMic(false, source: "cam-box-close") }
+        camPipHidden = true
+        camPipPreviewLayer?.session = nil
+        camPipPreviewLayer?.isHidden = true
+        camPipWindow?.orderOut(nil)
+        audit("cam-box-closed-by-x feed-stopped box-hidden")
+        showCaption("I have closed the camera box and turned the camera and microphone off.", at: nil, centre: true)
+        forceFreshFrame()
+    }
 
     func camMicPermission(_ type: AVMediaType, name: String, source: String,
                           retry: @escaping () -> String) -> String? {
@@ -5748,8 +5759,13 @@ extension AppDelegate {
                 s.commitConfiguration()
             }
             camInput = nil; camOutput = nil
+            camPipPreviewLayer?.session = nil // feed stops, no frozen/live preview
+            camPipPreviewLayer?.isHidden = true
             refreshCamMicSessionRunning(); updateCamMicIndicators()
-            audit("cam-off source=\(source)")
+            if !micOn && !voiceRecording && !isRecording && !recordFinalising {
+                camPipHidden = true; camPipWindow?.orderOut(nil)
+            }
+            audit("cam-off feed-stopped box-hidden=\(camPipHidden) source=\(source)")
             showCaption("The camera is off now.", at: nil, centre: true)
             return "cam-off"
         }
@@ -5773,6 +5789,7 @@ extension AppDelegate {
             }
             s.addInput(input); s.addOutput(output); s.commitConfiguration()
             camInput = input; camOutput = output; camOn = true; camPipHidden = false
+            camPipPreviewLayer?.session = s; camPipPreviewLayer?.isHidden = false
             refreshCamMicSessionRunning(); showCamPip(); updateCamMicIndicators()
             audit("cam-on source=\(source) device=\(device.localizedName)")
             showCaption("The camera is on now, and you can see the preview in the corner and press CAM again to turn it off.", at: nil, centre: true)
@@ -5796,7 +5813,10 @@ extension AppDelegate {
             }
             micInput = nil; micOutput = nil
             refreshCamMicSessionRunning(); updateCamMicIndicators()
-            audit("mic-off source=\(source)")
+            if !camOn && !voiceRecording && !isRecording && !recordFinalising {
+                camPipHidden = true; camPipWindow?.orderOut(nil)
+            }
+            audit("mic-off box-hidden=\(camPipHidden) source=\(source)")
             showCaption("The microphone is off now.", at: nil, centre: true)
             return "mic-off"
         }
@@ -5835,6 +5855,8 @@ extension AppDelegate {
     func stopCamMic(reason: String) {
         if camOn { _ = setCam(false, source: reason) }
         if micOn { _ = setMic(false, source: reason) }
+        camPipHidden = true; camPipPreviewLayer?.session = nil
+        camPipWindow?.orderOut(nil)
     }
     func updateCamMicIndicators() {
         barCamButton?.title = camOn ? "● CAM" : "○ CAM"
@@ -5939,9 +5961,13 @@ extension AppDelegate {
     func updateUnifiedBox() {
         let active = camOn || micOn || voiceRecording || isRecording || recordFinalising
         guard active, !camPipHidden else {
-            if !active { camPipWindow?.orderOut(nil) }
+            // All off (or X-closed) = box gone, always. Old guard
+            // left it visible when camPipHidden was true.
+            camPipWindow?.orderOut(nil)
             return
         }
+        camPipPreviewLayer?.isHidden = !camOn
+        if !camOn { camPipPreviewLayer?.session = nil }
         showCamPip()
         guard let host = camPipHostView else { return }
         let recording = isRecording || voiceRecording
@@ -6047,7 +6073,7 @@ extension AppDelegate {
             let win = NSWindow(contentRect: NSRect(origin: origin, size: size),
                 styleMask: [.borderless, .resizable], backing: .buffered, defer: false)
             win.isOpaque = false; win.backgroundColor = .black; win.hasShadow = true
-            win.level = .screenSaver; win.isMovableByWindowBackground = true
+            win.level = .screenSaver; win.isMovableByWindowBackground = false // X click closes, never drags box
             win.minSize = NSSize(width: 160, height: 90)
             win.maxSize = NSSize(width: screen.frame.width * 0.9,
                                  height: screen.frame.height * 0.9)
@@ -6067,7 +6093,7 @@ extension AppDelegate {
             let hide = NSButton(title: "×", target: self, action: #selector(hideCamPip))
             hide.isBordered = false; hide.font = NSFont.systemFont(ofSize: 18, weight: .bold)
             hide.contentTintColor = .white
-            hide.toolTip = "Hide preview only. Camera stays on until CAM is pressed."
+            hide.toolTip = "Close the camera box and turn camera and microphone off."
             host.addSubview(hide)
             let grip = NSTextField(labelWithString: "⤡")
             grip.font = NSFont.systemFont(ofSize: 14, weight: .bold); grip.textColor = .white
