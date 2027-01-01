@@ -46,12 +46,12 @@ struct Marks: Codable { var pointer: Point?; var highlight: Box?; var note: Note
     var reuseWindowTitle: String? // v2.5 Window-menu reuse: raise matching window, skip open
     var targetWindowTitle: String? // v2.9.3 closeWindow named identity, never focused guess
     var targetWindowApp: String?
-    var targetWindowId: Int?; var sliderValue: Double?; var mediaKey: String?; var roi: Box?; var layoutMode: String?; var gestureName: String? // build58 equal|threefourth|corner
+    var targetWindowId: Int?; var sentAtMs: Int64?; var sliderValue: Double?; var mediaKey: String?; var roi: Box?; var layoutMode: String?; var gestureName: String? // build58 equal|threefourth|corner
     // v1.24: click/moveCursor may arrive as a POINT {x,y} (the
     // Photos->People click did) instead of Bool+pointer. Old
     // synthesized decoding threw on the type mismatch and the whole
     // mark -- caption included -- was silently dropped.
-    enum CodingKeys: String, CodingKey { case pointer, highlight, note, caption, captionCentre, shape, moveCursor, click, clickAt, typeText, capturePaused, requiresConfirm, openURL, openApp, seq, button, clickCount, scrollX, scrollY, dragTo, forceType, targetLabel, zoomFactor, zoomAt, action, at, actions, revealPath, schemeURL, expectApp, expectTitleContains, waitMs, slowDrag, moveCallWindow, callGrab, windowMove, windowResize, autoCorner, clickHold, paste, clearFirst, reuseExisting, dialogButton, reuseWindowTitle, targetWindowTitle, targetWindowApp, targetWindowId, sliderValue, mediaKey, roi, layoutMode, gestureName }
+    enum CodingKeys: String, CodingKey { case pointer, highlight, note, caption, captionCentre, shape, moveCursor, click, clickAt, typeText, capturePaused, requiresConfirm, openURL, openApp, seq, button, clickCount, scrollX, scrollY, dragTo, forceType, targetLabel, zoomFactor, zoomAt, action, at, actions, revealPath, schemeURL, expectApp, expectTitleContains, waitMs, slowDrag, moveCallWindow, callGrab, windowMove, windowResize, autoCorner, clickHold, paste, clearFirst, reuseExisting, dialogButton, reuseWindowTitle, targetWindowTitle, targetWindowApp, targetWindowId, sentAtMs, sliderValue, mediaKey, roi, layoutMode, gestureName }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         pointer = try c.decodeIfPresent(Point.self, forKey: .pointer)
@@ -120,6 +120,7 @@ struct Marks: Codable { var pointer: Point?; var highlight: Box?; var note: Note
         roi = try c.decodeIfPresent(Box.self, forKey: .roi)
         layoutMode = try c.decodeIfPresent(String.self, forKey: .layoutMode)
         gestureName = try c.decodeIfPresent(String.self, forKey: .gestureName)
+        sentAtMs = try c.decodeIfPresent(Int64.self, forKey: .sentAtMs)
         if pointer == nil { pointer = zoomAt }
         at = try c.decodeIfPresent(String.self, forKey: .at)
     }
@@ -1328,6 +1329,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // caption marks (seq-ordered, see apply()).
     var captionGeneration = 0
     var captionShowUntil = Date.distantPast // build60 caption heartbeat
+    let launchMs = Int64(Date().timeIntervalSince1970 * 1000) // build61 stale-mark guard
+    var blackFrameStreak = 0; var lastBlackHealAt = Date.distantPast
     var captionHeartbeat: Timer?
     var lastCaptionSeq: Int64 = 0
     var lastActionSeq: Int64 = 0 // v1.26 stale-poll action guard
@@ -1575,9 +1578,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         orb.font = NSFont.systemFont(ofSize: 16, weight: .bold); orb.textColor = AriaBrand.emerald
         orb.toolTip = "Glide by Aria"
         orb.frame = NSRect(x: 10, y: 11, width: 22, height: 22); fx.addSubview(orb); barOrb = orb
-        let pill = NSTextField(labelWithString: "GLIDE v3.0.3 (61)  ›") // build60 visible version display
+        let pill = NSTextField(labelWithString: "GLIDE  ›") // build60 visible version display
         pill.font = NSFont.systemFont(ofSize: 14, weight: .heavy); pill.textColor = .white
-        pill.frame = NSRect(x: 34, y: 12, width: 132, height: 20); fx.addSubview(pill); barPillLabel = pill
+        pill.frame = NSRect(x: 34, y: 12, width: 62, height: 20); fx.addSubview(pill); barPillLabel = pill
         let status = NSTextField(labelWithString: "Aria · Ready")
         status.font = NSFont.systemFont(ofSize: 14, weight: .semibold); status.textColor = .white
         status.frame = NSRect(x: 32, y: 8, width: 78, height: 20); status.isHidden = true; fx.addSubview(status)
@@ -1622,7 +1625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         for b in barButtons where b.tag == 1 || b.tag == 2 { b.isHidden = true } // collapsed pill: orb + GLIDE + END
         // Click-to-expand overlay over orb+label (not END).
         let clickBtn = NSButton(title: "", target: self, action: #selector(toggleBarFromPill))
-        clickBtn.isBordered = false; clickBtn.frame = NSRect(x: 0, y: 0, width: 164, height: 44)
+        clickBtn.isBordered = false; clickBtn.frame = NSRect(x: 0, y: 0, width: 96, height: 44)
         clickBtn.toolTip = "Glide: click or hover to expand (Control+Option+G)"
         fx.addSubview(clickBtn); barPillClick = clickBtn
         fx.addTrackingArea(NSTrackingArea(rect: fx.bounds, options: [.mouseEnteredAndExited,.activeAlways,.inVisibleRect], owner: self, userInfo: nil))
@@ -1715,7 +1718,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if expand { barLastHoverAt = Date(); scheduleBarCollapse() }
         guard barExpanded != expand else { return }; barExpanded = expand
         let screen = NSScreen.screens.first ?? NSScreen.main!
-        let w: CGFloat = expand ? 760 : 216, h: CGFloat = 44 // build60 version pill fits
+        let w: CGFloat = expand ? 760 : 148, h: CGFloat = 44
         var f = win.frame
         if barDodged { f.origin.x = screen.frame.midX - w/2 }
         else { f.origin.x = screen.frame.maxX - w - 10; f.origin.y = screen.frame.midY - h/2 }
@@ -1728,7 +1731,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if let end = barButtons.first(where: { $0.title == "END" }) {
             end.isHidden = false
             end.frame = expand ? NSRect(x: 212, y: 9, width: 56, height: 26)
-                               : NSRect(x: 168, y: 9, width: 42, height: 26)
+                               : NSRect(x: 98, y: 9, width: 42, height: 26)
             colourBarButton(end, .systemRed)
         }
         barPillLabel?.isHidden = expand; barPillClick?.isHidden = expand
@@ -2019,7 +2022,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if killSwitch { barStatus?.stringValue = "STOPPED · You"; barOrb?.textColor = .systemRed }
         else if userControl { barStatus?.stringValue = "You · Control"; barOrb?.textColor = AriaBrand.amber }
         else if paused { barStatus?.stringValue = "Aria · Paused"; barOrb?.textColor = AriaBrand.amber }
-        else { barStatus?.stringValue = "Ready b61"; barOrb?.textColor = AriaBrand.emerald } // build60 visible version
+        else { barStatus?.stringValue = "Aria · Ready"; barOrb?.textColor = AriaBrand.emerald } // build60 visible version
         // v2.9.6: captions live in their own area, never in the
         // dock; button fonts: ON green, OFF white, recording red.
         colourBarButton(barControlButton, userControl ? AriaBrand.amber : .systemGreen)
@@ -2310,6 +2313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         screenRecordingGranted = CGPreflightScreenCaptureAccess()
         let ago = Int(Date().timeIntervalSince(lastFrameOKAt))
         menu.removeAllItems()
+        menu.addItem(NSMenuItem(title: "About Glide v3.0.3 (build 61)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
         menu.addItem(NSMenuItem(title: "Screen capture: \(ago < 5 ? "LIVE (the latest frame arrived \(ago) seconds ago)" : "OFF, so please turn Screen Recording on.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Screen Recording: \(screenRecordingGranted ? "ON" : "OFF, so please turn Glide on in Settings, Privacy and Security, Screen Recording, and then reopen the app.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "\(permissionPageName()): \(accessibilityTrusted ? "ON" : "OFF, so please allow Glide in Settings.")", action: nil, keyEquivalent: ""))
@@ -3400,7 +3404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             // anyone reads text from at 960px either.
             let active = Date().timeIntervalSince(self.lastActionAt) < 8
             let rtt = self.lastUploadRttMs
-            let targetW = rtt > 450 ? 512 : (rtt > 250 ? 640 : (active ? 800 : 640))
+            let targetW = rtt > 450 ? 512 : (rtt > 250 ? 640 : (active ? 720 : 640)) // build61 ultra-fast
             let quality: Double = rtt > 450 ? 0.18 : (rtt > 250 ? 0.22 : (active ? 0.28 : 0.24))
             var cg = cgIn
             if cg.width > targetW {
@@ -3421,6 +3425,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if blank && Date().timeIntervalSince(self.lastBlankAuditAt) > 10 {
                 self.lastBlankAuditAt = Date()
                 self.audit("blank frame via \(source) screenRecording=\(CGPreflightScreenCaptureAccess())")
+            }
+            // build61 black-frame self-heal: tiny JPEG + windows
+            // present = capture wedged/black (pill+caption only).
+            if jpeg.count < 9000 { self.blackFrameStreak += 1 } else { self.blackFrameStreak = 0 }
+            if self.blackFrameStreak >= 12, Date().timeIntervalSince(self.lastBlackHealAt) > 15 {
+                self.lastBlackHealAt = Date(); self.blackFrameStreak = 0
+                self.audit("black-frame-self-heal restarting capture")
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    self.sckRunning = false; self.sckObject = nil
+                    self.nextSCKRetryAt = Date.distantPast
+                    self.startSCKIfAvailable(); self.captureFallback()
+                }
             }
             self.frameSeq += 1
             self.lastFrameBytes = jpeg.count
@@ -3487,6 +3504,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // returned early here, so a local guidance caption ("Cursor
         // control ON ho gaya") stuck on screen and the real mark
         // caption never replaced it.
+        // build61 stale quit replay fix: a quitOverlay mark left in
+        // the worker was replayed on every relaunch, closing Glide
+        // immediately. Marks sent before this launch never execute.
+        if let sent = marks.sentAtMs, sent < self.launchMs - 2000 {
+            self.audit("stale-mark-ignored-on-launch action=\(marks.action ?? "none")")
+            return
+        }
         let isDuplicate = marks.at != nil && marks.at == self.lastMarkAt
         if marks.at != nil { self.lastMarkAt = marks.at }
         if let p = marks.capturePaused { self.setPaused(p, source: "aria") }
