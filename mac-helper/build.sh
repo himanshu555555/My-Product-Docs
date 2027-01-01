@@ -19,8 +19,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.scrollstopper.aria-overlay</string>
 <key>CFBundleExecutable</key><string>Glide</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.0.3</string>
-<key>CFBundleVersion</key><string>61</string>
+<key>CFBundleShortVersionString</key><string>3.0.4</string>
+<key>CFBundleVersion</key><string>62</string>
 <key>CFBundleIconFile</key><string>Glide</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>LSUIElement</key><true/>
@@ -47,7 +47,7 @@ build_arch() {
     echo "ScreenCaptureKit unavailable in this SDK for $arch; building with CG capture fallback (no CLT update needed)"
     cat /tmp/aria-build-${arch}.log
     # shellcheck disable=SC2086
-    swiftc $common main.swift -o "$out" 2>/tmp/aria-build2.log || { grep -m 5 "error:" /tmp/aria-build2.log | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
+    swiftc $common main.swift -o "$out"
   fi
 }
 # Build ONLY the host architecture. macOS 27.3 CLT ships arm64-only
@@ -88,6 +88,3 @@ else
   echo "Signed ad-hoc (no stable identity found)"
 fi
 echo "Built $HOST_ARCH, macOS 11+: $APP"
-
-# CI workflow expects legacy name
-cp -R Glide.app "Aria Overlay.app" && cp Glide.app/Contents/MacOS/Glide "Aria Overlay.app/Contents/MacOS/AriaOverlay"
