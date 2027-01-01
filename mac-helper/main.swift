@@ -4657,7 +4657,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     var updateBusy = false
     func startUpdateChecker() {
         checkForUpdate()
-        let t = Timer(timeInterval: 1800, repeats: true) // build59: 30min, was 6h (patch sat unseen) { [weak self] _ in self?.checkForUpdate() }
+        let t = Timer(timeInterval: 1800, repeats: true) { [weak self] _ in self?.checkForUpdate() } // build59: 30min, was 6h
         RunLoop.main.add(t, forMode: .common)
     }
     func checkForUpdate() {
