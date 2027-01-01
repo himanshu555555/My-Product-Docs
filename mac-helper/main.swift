@@ -1,4 +1,4 @@
-// ForgeCut v1.0.0 (build 1) — ForgeAdda's own Mac video editor.
+// ForgeCut v1.0.1 (build 2) — ForgeAdda's own Mac video editor.
 // Native Swift + AVFoundation only. No ffmpeg, no Instagram Edits, no
 // accounts, no uploads: edits Glide recordings locally on Himanshu's Mac.
 //
@@ -21,8 +21,8 @@ import CoreImage
 import CryptoKit
 import Speech
 
-let FC_VERSION = "1.0.0"
-let FC_BUILD = 1
+let FC_VERSION = "1.0.1"
+let FC_BUILD = 2
 let CANVAS_W: CGFloat = 1080
 let CANVAS_H: CGFloat = 1920
 let HEADER_Y_TOP: CGFloat = 300          // requirement: y >= 300
@@ -794,6 +794,19 @@ func selftest() -> Int32 {
     return ok ? 0 : 1
 }
 
+// MARK: - Restart (relaunch self; queue/CLI/GUI all use this)
+func restartSelf() {
+    let bundle = Bundle.main.bundlePath
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+    p.arguments = ["-n", bundle]
+    try? p.run()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { NSApp.terminate(nil) }
+    // CLI mode has no run loop guarantee: exit after launching.
+    Thread.sleep(forTimeInterval: 0.6)
+    exit(0)
+}
+
 // MARK: - Job queue (Aria-controllable: drop job JSON, read result JSON)
 func processQueueOnce(log: (String) -> Void) {
     let fm = FileManager.default
@@ -804,6 +817,36 @@ func processQueueOnce(log: (String) -> Void) {
         && !item.lastPathComponent.hasSuffix(".result.json") {
         log("queue job: \(item.lastPathComponent)")
         var result: [String: Any] = ["job": item.lastPathComponent]
+        // Instant commands (Himanshu: update instantly on command, restart):
+        // {"command":"check-update"} or {"command":"restart"}
+        if let data = try? Data(contentsOf: item),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let command = obj["command"] as? String {
+            if command == "check-update" {
+                result["status"] = "done"
+                result["update"] = checkUpdate(apply: true)
+            } else if command == "restart" {
+                result["status"] = "restarting"
+                let resultURL = item.deletingPathExtension()
+                    .appendingPathExtension("result.json")
+                try? jsonString(result).write(to: resultURL, atomically: true,
+                                              encoding: .utf8)
+                try? fm.moveItem(at: item, to: item.appendingPathExtension("done"))
+                log("queue command restart")
+                restartSelf()
+            } else {
+                result["status"] = "failed"
+                result["error"] = "unknown command \(command)"
+            }
+            let resultURL = item.deletingPathExtension()
+                .appendingPathExtension("result.json")
+            try? jsonString(result).write(to: resultURL, atomically: true,
+                                          encoding: .utf8)
+            try? fm.moveItem(at: item, to: item.appendingPathExtension(
+                result["status"] as? String == "done" ? "done" : "failed"))
+            log("queue command \(command): \(result["status"] ?? "?")")
+            continue
+        }
         if let data = try? Data(contentsOf: item),
            let job = try? JSONDecoder().decode(Job.self, from: data),
            let rendered = render(job: job) {
@@ -897,6 +940,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let openBtn = button("Open output folder", #selector(openOutput))
         let updateBtn = button("Check update", #selector(checkUpdateClicked))
         let aboutBtn = button("About", #selector(about))
+        let restartBtn = button("Restart", #selector(restartClicked))
 
         let rows: [(String, NSView)] = [
             ("Recording", recordingPopup), ("Header", headerField),
@@ -905,7 +949,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ("Voiceover", voiceoverField), ("Voiceover mode", voModePopup),
         ]
         var views: [NSView] = [title, sub, refreshBtn, renderBtn, openBtn,
-                               updateBtn, aboutBtn, scroll]
+                               updateBtn, aboutBtn, restartBtn, scroll]
         for (name, v) in rows { views.append(label(name)); views.append(v) }
         for v in views { root.addSubview(v) }
         for v in views where v !== scroll {
@@ -932,6 +976,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openBtn.bottomAnchor.constraint(equalTo: scroll.topAnchor, constant: -12),
             updateBtn.bottomAnchor.constraint(equalTo: scroll.topAnchor, constant: -12),
             aboutBtn.bottomAnchor.constraint(equalTo: scroll.topAnchor, constant: -12),
+            restartBtn.leadingAnchor.constraint(equalTo: aboutBtn.trailingAnchor, constant: 10),
+            restartBtn.bottomAnchor.constraint(equalTo: scroll.topAnchor, constant: -12),
         ]
         var top = sub.bottomAnchor
         for (name, v) in rows {
@@ -950,11 +996,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         refresh()
-        log("ForgeCut v\(FC_VERSION) (build \(FC_BUILD)) ready. Queue: \(QUEUE_DIR.path)")
+        log("ForgeCut ready. Queue: \(QUEUE_DIR.path)")  // version lives in About only
         log("Drop a job .json there and Aria can render without touching this window.")
         queueTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             DispatchQueue.global(qos: .userInitiated).async {
                 processQueueOnce { self?.log($0) }
+            }
+        }
+        // Patch/self-update like Glide: auto check+apply every 30 minutes,
+        // plus instant on command (queue {"command":"check-update"} / CLI).
+        Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
+            DispatchQueue.global(qos: .utility).async {
+                let r = checkUpdate(apply: true)
+                if (r["status"] as? String) != "up_to_date" {
+                    self?.log("auto-update: \(jsonString(r))")
+                }
             }
         }
     }
@@ -1016,6 +1072,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.log("update: \(jsonString(r))")
         }
     }
+    @objc func restartClicked() {
+        log("restarting ForgeCut…")
+        restartSelf()
+    }
     @objc func about() {
         let alert = NSAlert()
         alert.messageText = "ForgeCut v\(FC_VERSION) (build \(FC_BUILD))"
@@ -1068,11 +1128,14 @@ if args.isEmpty {
         }
     case "--check-update", "check-update":
         logLine(jsonString(checkUpdate(apply: args.contains("--apply"))))
+    case "--restart", "restart":
+        logLine(jsonString(["status": "restarting"]))
+        restartSelf()
     case "--queue-once", "queue-once":
         processQueueOnce { logLine($0) }
     case "--selftest", "selftest":
         exit(selftest())
     default:
-        fail("unknown command \(args[0]); use --version|--list|--probe|--render|--transcribe|--check-update|--queue-once|--selftest, or no args for GUI")
+        fail("unknown command \(args[0]); use --version|--list|--probe|--render|--transcribe|--check-update|--restart|--queue-once|--selftest, or no args for GUI")
     }
 }
