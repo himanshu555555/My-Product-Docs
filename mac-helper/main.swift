@@ -1,4 +1,4 @@
-// Glide v2.9.6 build54 FINAL -- TINY SIDEBAR PILL + COLOURED BUTTONS + ALWAYS-ON CAPTIONS/CURSOR (1 Jan 2027 20:22 IST: dock/bar too big, minimise like Wispr small sidebar, hover expands then auto-collapses; button font colours ON green OFF white recording red; captions instantaneous dynamic always present while Aria acts/speaks, complete English sentences, separate caption area not hidden behind buttons; cursor pointer always visible during actions; camera default YouTube size 320x180 bottom-right on load). On v2.9.5 build53 -- ONE UNIFIED BOX + BAR-DODGE HOLD + RESIZABLE CAMERA batch (20:18 IST: ONE box only, camera+mic+recording unified in the camera box, red glow border + red recording dot when recording, no separate mic/meter/REC boxes; voice-activated via Aria remote start screen recording / pull up camera / pull up mic, Aria clicks Allow permission buttons herself and does not wait for Himanshu, off-by-default privacy kept) (1 Jan 2027 20:14-20:17 IST live defects: the central Glide bar dodged down then returned before Aria clicked the Finder cross, because bar/cursor position was not tracked; camera PiP was fixed-size and could not be made bigger for a YouTube demo; installer zip lost execute bits). Fix: glide state (bar position/frame, dodged, dodge-hold remaining, cursor 0-1000, cam PiP preset/frame) in EVERY frame and ack, dodge holds until the synthetic click is verified (15s cap, never stuck), bar never returns while cursor is in the top zone, camera PiP drag-corner resizable with S/M/L/Full demo presets remembered across launches, packaging QA asserts execute bits inside the zip. Camera/microphone privacy defaults unchanged: OFF by default, never auto-start. On v2.9.4 build52 -- CAMERA + MICROPHONE batch (1 Jan 2027 20:02 IST: Himanshu wants camera ability and voice recording, mic+camera access in Glide). Privacy-first: camera and microphone OFF by default, never auto-start (not on launch, not on grant, not for snapshot), explicit CAM/MIC bar+menu toggles or remote camOn/micOn only, macOS permission asked once per explicit toggle with layman caption + Settings deep link on denial, visible CAM/MIC indicators in bar/menu/status/PiP/meter whenever on, draggable hideable camera PiP preview, mic level meter, screen recording composites camera PiP and adds mic AAC track when mic was on at record start, separate voice-note m4a in Movies/Glide Recordings with transcript sidecar hook (on-device Speech only if already authorised, never prompts), camera snapshot JPEG only while CAM is on. On v2.9.3 build51 -- LATENCY batch (1 Jan 2027 19:58 IST: frame rate 2-3fps, latency high, actions not live while Himanshu talks; overlapping Hype X-Ray over other YouTube caused wrong-window closes). Root cause measured in code: SCK 960px/30fps was gated by single-flight HTTP POST of base64 JSON per frame (upload RTT = frame interval), plus full-frame re-encode every tick and focused-window close guesses. Fix: frames+acks over the persistent WebSocket (HTTP fallback), adaptive 800/640/512px + quality by measured upload RTT, changed-region diff with unchanged-frame skip + ROI metadata, capture/encode/upload timing + frame age in every frame/ack/latest, CGWindowList z-order window inventory (id/app/title/frame/focused) in every frame and ack, closeWindow only by named AX identity (targetWindowTitle/targetWindowApp/targetWindowId) verified by that exact window id gone, never focused guess, macro chains stay local with trimmed waits. On v2.9.2 build50 (by Aria) -- ONE batched build for the 1 Jan 2027 evening learnings (19:49 IST: the Glide top bar interferes with window top controls and Aria accidentally clicks Glide END, so the bar and REC pill auto-dodge away before top-of-window work and synthetic clicks can never land on Glide itself; multiple windows must not open, reuse the single work window and single talking window; split screen Aria right 25 percent and work left 75 percent; close the Finder window reliably by shortcut and verify it is gone; call-visible-first, the entire Muse tab is a small right sidebar showing the call card and work happens in a separate left window that never covers it; batch learnings into one build, not a build per iteration). On v2.9.1 build49 -- controlled screen recording (1 Jan 2027 12:58 IST: screen recording should be in a controlled manner like a button, not every session needs recordings; recording is OFF by default on launch and never auto-starts, it starts only from the floating REC pill button, the menu-bar Start Recording item, Control+Option+R, or remote recordStart, and the session-start caption says recording is off and how to start it). On v2.9.0 build48 -- native screen recording (1 Jan 2027 12:20 IST: Screen Recording built in; controlled recording from the existing capture path into H.264 MP4 in Movies/Glide Recordings, Pause pauses recording, END/STOP/quit finalise first, always-visible REC indicator that never covers the talking window, finished sessions queue for chunked Cloudflare R2 upload through the worker with size and SHA-256 verification, local file kept, worker deploy and R2 bucket need Himanshu approval so until then recordings save locally and stay queued). On v2.8.3 build47 (by Aria) -- talking-window auto-adjust side window (31 Dec 18:43-18:58 IST: make this a side window, move the talking window to the side where work is not happening, the screen was interfering with the working and not auto adjusting in the layout; before work actions the talking window auto-adjusts to a small side window on the non-work side whenever it overlaps the work area or sits on the work side, and it is never closed, navigated or covered). On v2.8.2 build46 -- talking-window strict no (31 Dec 18:37-18:38 IST: opening work crashed into the talking window and closed or replaced it, a strict no; a talking window is protected at any size, work never reuses, navigates, covers or closes it, new work opens in a genuinely new separate window with Cmd+N first, verify both windows visible after every open). On v2.8.1 build45 -- compile fix (31 Dec 18:32 IST install failed on his Mac with an invalid escape sequence in the shortcut-token allowed set, a plain bracket needs no escape in a Swift string, QA now scans every string literal for invalid escape sequences so this class can never ship again). On v2.8 build44 -- complete English captions (31 Dec 18:28 IST: captions were not complete, keep captions in English as complete proper sentences with full wording, wrap long sentences fully on multiple lines with no truncation or ellipsis, caption window sizes to fit the whole sentence and stays until the next sentence). On v2.7 build43 (by Aria) -- call volume + Mac shortcuts (31 Dec 18:22-18:26 IST: on a call media volume optimal/low so Aria hears commands and her voice stays above video, mute only named video, volume shortcuts first-class M mute K play-pause Up/Down volume; Mac shortcut toggle skill app Cmd+Tab window Cmd+backtick tab Ctrl+Tab close Cmd+W Cmd+Shift+W Cmd+Q hide Cmd+H minimize Cmd+M Spotlight Cmd+Space Mission Control Ctrl+Up spaces Ctrl+Left/Right, shortcut first click last, talking window protected never closed by close-all). On v2.6 build42 instant window/tab switch (31 Dec 18:17 IST: shifting/opening windows/tabs too slow): AX raise by title frontmost/Chrome/Muse first + exact-match early exit + AX timeout, no menu hunting; shortcut-first close Cmd+Shift+W window / Cmd+W tab / Cmd+Q app; Cmd+` next window, Ctrl+Tab next tab; key encoding fixed so cmd+backtick never leaks literal {CMD+BACKTICK} into chat fields (unknown shortcut-like tokens dropped, never typed). On v2.5 universal learnings (31 Dec kitchen test, ANY app): shortcuts first clicks last; allow/don't save/close act instantly on exact dialog button centre; missed labelled click re-locates, never repeats guessed coords; reuse window/tab via Window-menu AX raise + context, never duplicate; talking window wherever open (Muse app or Chrome) found exactly, visible separate auto-corner, never assume app; best existing asset/template online before crude build; view words = human perspective; moderate adjustments, verify visibly. On v2.4.1 compile fix + fastest. Native Mac helper (₹0, no dependencies)
+// Glide v2.9.7 build55 -- RECORDING DECOUPLED 60FPS NATIVE (1 Jan 2027 20:35 IST: assessed Glide-2027-01-01-201800.mp4 was 1280x720, 610 frames/153.5s = ~4fps, 568kbps; recording was fed from sendFrame/CG-fallback 0.25s timer, so audience saw lag. Fix: dedicated GlideRecordCapture ScreenCaptureKit stream, own aria.record-capture queue, minimumFrameInterval 1/60 native YouTube-showcase rate (30 only on CG fallback if hardware/SCK cannot), 1280px cap, direct CVPixelBuffer append to AVAssetWriter on aria.record, 60Hz duplicate-frame timer for static screens, own 30fps CG fallback timer; sendFrame/upload path never feeds recording). On v2.9.6 build54 FINAL -- TINY SIDEBAR PILL + COLOURED BUTTONS + ALWAYS-ON CAPTIONS/CURSOR (1 Jan 2027 20:22 IST: dock/bar too big, minimise like Wispr small sidebar, hover expands then auto-collapses; button font colours ON green OFF white recording red; captions instantaneous dynamic always present while Aria acts/speaks, complete English sentences, separate caption area not hidden behind buttons; cursor pointer always visible during actions; camera default YouTube size 320x180 bottom-right on load). On v2.9.5 build53 -- ONE UNIFIED BOX + BAR-DODGE HOLD + RESIZABLE CAMERA batch (20:18 IST: ONE box only, camera+mic+recording unified in the camera box, red glow border + red recording dot when recording, no separate mic/meter/REC boxes; voice-activated via Aria remote start screen recording / pull up camera / pull up mic, Aria clicks Allow permission buttons herself and does not wait for Himanshu, off-by-default privacy kept) (1 Jan 2027 20:14-20:17 IST live defects: the central Glide bar dodged down then returned before Aria clicked the Finder cross, because bar/cursor position was not tracked; camera PiP was fixed-size and could not be made bigger for a YouTube demo; installer zip lost execute bits). Fix: glide state (bar position/frame, dodged, dodge-hold remaining, cursor 0-1000, cam PiP preset/frame) in EVERY frame and ack, dodge holds until the synthetic click is verified (15s cap, never stuck), bar never returns while cursor is in the top zone, camera PiP drag-corner resizable with S/M/L/Full demo presets remembered across launches, packaging QA asserts execute bits inside the zip. Camera/microphone privacy defaults unchanged: OFF by default, never auto-start. On v2.9.4 build52 -- CAMERA + MICROPHONE batch (1 Jan 2027 20:02 IST: Himanshu wants camera ability and voice recording, mic+camera access in Glide). Privacy-first: camera and microphone OFF by default, never auto-start (not on launch, not on grant, not for snapshot), explicit CAM/MIC bar+menu toggles or remote camOn/micOn only, macOS permission asked once per explicit toggle with layman caption + Settings deep link on denial, visible CAM/MIC indicators in bar/menu/status/PiP/meter whenever on, draggable hideable camera PiP preview, mic level meter, screen recording composites camera PiP and adds mic AAC track when mic was on at record start, separate voice-note m4a in Movies/Glide Recordings with transcript sidecar hook (on-device Speech only if already authorised, never prompts), camera snapshot JPEG only while CAM is on. On v2.9.3 build51 -- LATENCY batch (1 Jan 2027 19:58 IST: frame rate 2-3fps, latency high, actions not live while Himanshu talks; overlapping Hype X-Ray over other YouTube caused wrong-window closes). Root cause measured in code: SCK 960px/30fps was gated by single-flight HTTP POST of base64 JSON per frame (upload RTT = frame interval), plus full-frame re-encode every tick and focused-window close guesses. Fix: frames+acks over the persistent WebSocket (HTTP fallback), adaptive 800/640/512px + quality by measured upload RTT, changed-region diff with unchanged-frame skip + ROI metadata, capture/encode/upload timing + frame age in every frame/ack/latest, CGWindowList z-order window inventory (id/app/title/frame/focused) in every frame and ack, closeWindow only by named AX identity (targetWindowTitle/targetWindowApp/targetWindowId) verified by that exact window id gone, never focused guess, macro chains stay local with trimmed waits. On v2.9.2 build50 (by Aria) -- ONE batched build for the 1 Jan 2027 evening learnings (19:49 IST: the Glide top bar interferes with window top controls and Aria accidentally clicks Glide END, so the bar and REC pill auto-dodge away before top-of-window work and synthetic clicks can never land on Glide itself; multiple windows must not open, reuse the single work window and single talking window; split screen Aria right 25 percent and work left 75 percent; close the Finder window reliably by shortcut and verify it is gone; call-visible-first, the entire Muse tab is a small right sidebar showing the call card and work happens in a separate left window that never covers it; batch learnings into one build, not a build per iteration). On v2.9.1 build49 -- controlled screen recording (1 Jan 2027 12:58 IST: screen recording should be in a controlled manner like a button, not every session needs recordings; recording is OFF by default on launch and never auto-starts, it starts only from the floating REC pill button, the menu-bar Start Recording item, Control+Option+R, or remote recordStart, and the session-start caption says recording is off and how to start it). On v2.9.0 build48 -- native screen recording (1 Jan 2027 12:20 IST: Screen Recording built in; controlled recording from the existing capture path into H.264 MP4 in Movies/Glide Recordings, Pause pauses recording, END/STOP/quit finalise first, always-visible REC indicator that never covers the talking window, finished sessions queue for chunked Cloudflare R2 upload through the worker with size and SHA-256 verification, local file kept, worker deploy and R2 bucket need Himanshu approval so until then recordings save locally and stay queued). On v2.8.3 build47 (by Aria) -- talking-window auto-adjust side window (31 Dec 18:43-18:58 IST: make this a side window, move the talking window to the side where work is not happening, the screen was interfering with the working and not auto adjusting in the layout; before work actions the talking window auto-adjusts to a small side window on the non-work side whenever it overlaps the work area or sits on the work side, and it is never closed, navigated or covered). On v2.8.2 build46 -- talking-window strict no (31 Dec 18:37-18:38 IST: opening work crashed into the talking window and closed or replaced it, a strict no; a talking window is protected at any size, work never reuses, navigates, covers or closes it, new work opens in a genuinely new separate window with Cmd+N first, verify both windows visible after every open). On v2.8.1 build45 -- compile fix (31 Dec 18:32 IST install failed on his Mac with an invalid escape sequence in the shortcut-token allowed set, a plain bracket needs no escape in a Swift string, QA now scans every string literal for invalid escape sequences so this class can never ship again). On v2.8 build44 -- complete English captions (31 Dec 18:28 IST: captions were not complete, keep captions in English as complete proper sentences with full wording, wrap long sentences fully on multiple lines with no truncation or ellipsis, caption window sizes to fit the whole sentence and stays until the next sentence). On v2.7 build43 (by Aria) -- call volume + Mac shortcuts (31 Dec 18:22-18:26 IST: on a call media volume optimal/low so Aria hears commands and her voice stays above video, mute only named video, volume shortcuts first-class M mute K play-pause Up/Down volume; Mac shortcut toggle skill app Cmd+Tab window Cmd+backtick tab Ctrl+Tab close Cmd+W Cmd+Shift+W Cmd+Q hide Cmd+H minimize Cmd+M Spotlight Cmd+Space Mission Control Ctrl+Up spaces Ctrl+Left/Right, shortcut first click last, talking window protected never closed by close-all). On v2.6 build42 instant window/tab switch (31 Dec 18:17 IST: shifting/opening windows/tabs too slow): AX raise by title frontmost/Chrome/Muse first + exact-match early exit + AX timeout, no menu hunting; shortcut-first close Cmd+Shift+W window / Cmd+W tab / Cmd+Q app; Cmd+` next window, Ctrl+Tab next tab; key encoding fixed so cmd+backtick never leaks literal {CMD+BACKTICK} into chat fields (unknown shortcut-like tokens dropped, never typed). On v2.5 universal learnings (31 Dec kitchen test, ANY app): shortcuts first clicks last; allow/don't save/close act instantly on exact dialog button centre; missed labelled click re-locates, never repeats guessed coords; reuse window/tab via Window-menu AX raise + context, never duplicate; talking window wherever open (Muse app or Chrome) found exactly, visible separate auto-corner, never assume app; best existing asset/template online before crude build; view words = human perspective; moderate adjustments, verify visibly. On v2.4.1 compile fix + fastest. Native Mac helper (₹0, no dependencies)
 // Brand: emerald glass orb + gold ring, dark frosted glass, SF Pro.
 // Aria identity kept; product name Glide (formerly Glide).
 // Skydive path (v9): this app captures the screen ITSELF — no browser tab.
@@ -301,6 +301,51 @@ final class SCKCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
     func stream(_ stream: SCStream, didStopWithError error: Error) { onError?() }
 }
+
+// v2.9.7: DEDICATED recording capture, fully decoupled from the
+// Aria frame-upload path (sendFrame / CG fallback timer). Own
+// SCStream, own queue, native 60fps, YouTube-showcase smooth (30 only if hardware/SCK cannot).
+@available(macOS 12.3, *)
+final class GlideRecordCapture: NSObject, SCStreamOutput, SCStreamDelegate {
+    static let targetFPS = 60
+    static let maxWidth = 1280
+    var stream: SCStream?
+    var onSample: ((CMSampleBuffer) -> Void)?
+    var onError: (() -> Void)?
+    private let queue = DispatchQueue(label: "aria.record-capture", qos: .userInitiated)
+    func start(overlayWindowID: CGWindowID) {
+        SCShareableContent.getWithCompletionHandler { [weak self] content, error in
+            guard let self = self, let content = content, let display = content.displays.first, error == nil else {
+                self?.onError?(); return
+            }
+            let excluded = content.windows.filter { $0.windowID == overlayWindowID }
+            let filter = SCContentFilter(display: display, excludingWindows: excluded)
+            let cfg = SCStreamConfiguration()
+            let scale = min(1.0, Double(GlideRecordCapture.maxWidth) / Double(display.width))
+            cfg.width = max(2, Int(Double(display.width) * scale) & ~1)
+            cfg.height = max(2, Int(Double(display.height) * scale) & ~1)
+            cfg.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(GlideRecordCapture.targetFPS)) // 60fps native recording
+            cfg.queueDepth = 5
+            cfg.pixelFormat = kCVPixelFormatType_32BGRA
+            if #available(macOS 13.0, *) { cfg.showsCursor = true }
+            let s = SCStream(filter: filter, configuration: cfg, delegate: self)
+            do {
+                try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: self.queue)
+            } catch { self.onError?(); return }
+            self.stream = s
+            s.startCapture { [weak self] err in if err != nil { self?.onError?() } }
+        }
+    }
+    func stop() {
+        if let s = stream { Task { try? await s.stopCapture() } }
+        stream = nil
+    }
+    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen else { return }
+        onSample?(sampleBuffer)
+    }
+    func stream(_ stream: SCStream, didStopWithError error: Error) { onError?() }
+}
 #endif
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
@@ -428,7 +473,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     var recordHeight = 0
     var recordStopCompletions: [() -> Void] = []
     var recordWarnedFolderSize = false
-    let recordQueue = DispatchQueue(label: "aria.record")
+    let recordQueue = DispatchQueue(label: "aria.record", qos: .userInitiated)
+    // v2.9.7 decoupled 60fps recording state (recordQueue only,
+    // except capture object start/stop on main).
+    static let recordTargetFPS = 60
+    var recordCaptureObject: AnyObject?
+    var recordCaptureActive = false
+    var recordFrameTimer: DispatchSourceTimer?
+    var recordFallbackTimer: DispatchSourceTimer?
+    var recordLastFinalBuffer: CVPixelBuffer?
+    let recordCIContext = CIContext()
     let uploadQueue = DispatchQueue(label: "aria.record-upload")
     var uploadItems: [UploadItem] = []
     var uploadRunning = false
@@ -548,8 +602,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         recordDroppedFrames = 0
         recordPausedAccum = 0
         recordPauseStartedAt = paused ? Date() : nil
-        recordWriter = nil; recordInput = nil; recordAdaptor = nil
-        audit("record-started id=\(recordId) path=\(url.path) source=\(source)")
+        recordWriter = nil; recordInput = nil; recordAdaptor = nil; recordLastFinalBuffer = nil
+        startRecordCapture()
+        audit("record-started id=\(recordId) path=\(url.path) source=\(source) fps=\(AppDelegate.recordTargetFPS) decoupled=true")
         updateRecordPill()
         statusItem?.button?.title = "● REC Glide"
         showCaption("I have started recording your screen, and it will save in your Movies folder and queue for cloud upload when you stop it.", at: nil, centre: true)
@@ -564,6 +619,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             return "record-finalising"
         }
         guard isRecording else { completion(); return "record-not-recording" }
+        stopRecordCapture()
         isRecording = false
         recordFinalising = true
         recordStopCompletions = [completion]
@@ -604,7 +660,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                              caption: Bool, ok: Bool, detail: String,
                              duration: Double, bytes: Int64) {
         recordFinalising = false
-        recordWriter = nil; recordInput = nil; recordAdaptor = nil; recordAudioInput = nil
+        recordWriter = nil; recordInput = nil; recordAdaptor = nil; recordAudioInput = nil; recordLastFinalBuffer = nil
         let completions = recordStopCompletions
         recordStopCompletions = []
         if ok, let url = url {
@@ -676,78 +732,190 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             showCaption("Your Glide recordings folder is over eight gigabytes, so please tell me how long you would like me to keep session recordings.", at: nil, centre: true)
         }
     }
-    // Frame feed from the existing capture path. Runs on recordQueue,
-    // never blocks capture or actions; 30 fps cap, drops when the
-    // writer is busy instead of queueing stale frames.
-    func recorderAppend(_ cg: CGImage, source: String) {
-        guard isRecording else { return }
+    // v2.9.7 DECOUPLED 60fps recording: dedicated capture only. The
+    // Aria frame-upload path (sendFrame, single-flight HTTP/WS,
+    // diff-skip, 0.25s CG fallback timer) NEVER feeds recording;
+    // that coupling produced ~4fps audience video (610 frames /
+    // 153.5s assessed 1 Jan 2027). Recording runs at a native
+    // 60fps on its own capture + writer queues (30 fallback only).
+    func startRecordCapture() {
+        stopRecordCapture()
+        recordCaptureActive = true
+        startRecordFrameTimer()
+        #if canImport(ScreenCaptureKit)
+        if #available(macOS 12.3, *) {
+            let cap = GlideRecordCapture()
+            cap.onSample = { [weak self] sample in self?.recorderAppendSample(sample) }
+            cap.onError = { [weak self] in
+                guard let self = self else { return }
+                DispatchQueue.main.async {
+                    guard self.isRecording, self.recordCaptureActive else { return }
+                    self.audit("record-capture-sck-error fallback=cg-30fps")
+                    self.recordCaptureObject = nil
+                    self.startRecordFallbackTimer()
+                }
+            }
+            recordCaptureObject = cap
+            cap.start(overlayWindowID: CGWindowID(window.windowNumber))
+            audit("record-capture-started path=sck fps=\(AppDelegate.recordTargetFPS) queue=aria.record-capture")
+            return
+        }
+        #endif
+        startRecordFallbackTimer()
+    }
+    func stopRecordCapture() {
+        recordCaptureActive = false
+        recordFrameTimer?.cancel(); recordFrameTimer = nil
+        recordFallbackTimer?.cancel(); recordFallbackTimer = nil
+        #if canImport(ScreenCaptureKit)
+        if #available(macOS 12.3, *), let cap = recordCaptureObject as? GlideRecordCapture {
+            cap.stop()
+        }
+        #endif
+        recordCaptureObject = nil
+    }
+    // Constant-60fps guarantee: ScreenCaptureKit may deliver few
+    // frames on a static screen, so a 60Hz timer on recordQueue
+    // re-appends the last final frame whenever a slot is due.
+    // H.264 compresses duplicates cheaply; file fps stays 60.
+    func startRecordFrameTimer() {
+        recordFrameTimer?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: recordQueue)
+        let interval = 1.0 / Double(AppDelegate.recordTargetFPS)
+        t.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(2))
+        t.setEventHandler { [weak self] in
+            guard let self = self, self.isRecording, !self.paused,
+                  self.recordPauseStartedAt == nil,
+                  let last = self.recordLastFinalBuffer else { return }
+            if Date().timeIntervalSince(self.recordLastAppendAt) >= interval - 0.004 {
+                self.appendRecordFinalBuffer(last, source: "record-duplicate-60fps")
+            }
+        }
+        recordFrameTimer = t
+        t.resume()
+    }
+    // Fallback ONLY when ScreenCaptureKit is unavailable: its own
+    // 30fps timer on recordQueue, never the sendFrame timer.
+    func startRecordFallbackTimer() {
+        guard recordFallbackTimer == nil else { return }
+        let t = DispatchSource.makeTimerSource(queue: recordQueue)
+        let interval = 1.0 / 30.0 // fallback 30 only if hardware/SCK cannot do native 60
+        t.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(2))
+        t.setEventHandler { [weak self] in
+            guard let self = self, self.isRecording, !self.paused,
+                  self.recordPauseStartedAt == nil else { return }
+            guard let cg = CGWindowListCreateImage(CGDisplayBounds(CGMainDisplayID()),
+                    .optionOnScreenBelowWindow, CGWindowID(self.window.windowNumber),
+                    [.bestResolution]) else { return }
+            self.recorderAppendCG(cg, source: "record-cg-fallback-30fps")
+        }
+        recordFallbackTimer = t
+        t.resume()
+        audit("record-capture-started path=cg-fallback fps=30 fallback-only queue=aria.record")
+    }
+    func recorderAppendSample(_ sampleBuffer: CMSampleBuffer) {
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         recordQueue.async { [weak self] in
             guard let self = self, self.isRecording, !self.paused,
                   self.recordPauseStartedAt == nil else { return }
-            let now = Date()
-            if now.timeIntervalSince(self.recordLastAppendAt) < 0.033 { return }
+            let w = CVPixelBufferGetWidth(pixelBuffer)
+            let h = CVPixelBufferGetHeight(pixelBuffer)
             if self.recordWriter == nil {
-                guard self.createRecordWriter(firstFrame: cg) else { return }
+                guard self.createRecordWriter(width: w, height: h) else { return }
             }
-            guard let writer = self.recordWriter, let input = self.recordInput,
-                  let adaptor = self.recordAdaptor else { return }
-            if self.recordFirstFrameAt == nil { self.recordFirstFrameAt = now }
-            var pts = CMTime(seconds: self.recordElapsed(), preferredTimescale: 600)
-            if self.recordFrameCount > 0 && CMTimeCompare(pts, self.recordLastPTS) <= 0 {
-                pts = CMTimeAdd(self.recordLastPTS, CMTime(value: 1, timescale: 600))
-            }
-            if self.recordFrameCount == 0 { writer.startSession(atSourceTime: pts) }
-            guard input.isReadyForMoreMediaData else { self.recordDroppedFrames += 1; return }
-            var buffer: CVPixelBuffer?
-            if let pool = adaptor.pixelBufferPool {
-                CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
-            }
-            if buffer == nil {
-                CVPixelBufferCreate(nil, self.recordWidth, self.recordHeight,
-                    kCVPixelFormatType_32BGRA, nil, &buffer)
-            }
-            guard let pixelBuffer = buffer else { self.recordDroppedFrames += 1; return }
-            CVPixelBufferLockBaseAddress(pixelBuffer, [])
-            if let ctx = CGContext(data: CVPixelBufferGetBaseAddress(pixelBuffer),
-                width: self.recordWidth, height: self.recordHeight, bitsPerComponent: 8,
-                bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer),
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
-                    | CGBitmapInfo.byteOrder32Little.rawValue) {
-                ctx.interpolationQuality = .medium
-                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: self.recordWidth, height: self.recordHeight))
-                // v2.9.4: camera PiP composited bottom-right when CAM on.
-                if self.camOn, let cam = self.latestCamImage {
-                    // v2.9.5: recording PiP follows the demo preset.
-                    let frac: CGFloat = ["S": 0.16, "M": 0.22, "L": 0.32, "Full": 0.45][self.camPipPreset] ?? 0.22
-                    let pw = CGFloat(self.recordWidth) * frac
-                    let ph = pw * CGFloat(cam.height) / max(1, CGFloat(cam.width))
-                    let pip = CGRect(x: CGFloat(self.recordWidth) - pw - 18, y: 18, width: pw, height: ph)
-                    ctx.saveGState()
-                    ctx.addPath(CGPath(roundedRect: pip, cornerWidth: 14, cornerHeight: 14, transform: nil))
-                    ctx.clip(); ctx.draw(cam, in: pip); ctx.restoreGState()
-                    ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.9)); ctx.setLineWidth(3)
-                    ctx.addPath(CGPath(roundedRect: pip, cornerWidth: 14, cornerHeight: 14, transform: nil)); ctx.strokePath()
+            // Camera PiP composite needs a copy; without CAM the
+            // SCK pixel buffer appends directly (zero conversion).
+            if self.camOn, let cam = self.latestCamImage {
+                let ci = CIImage(cvPixelBuffer: pixelBuffer)
+                if let cg = self.recordCIContext.createCGImage(ci, from: ci.extent),
+                   let composited = self.compositeRecordFrame(cg, cam: cam) {
+                    self.appendRecordFinalBuffer(composited, source: "record-sck-60fps")
+                    return
                 }
             }
-            CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
-            if adaptor.append(pixelBuffer, withPresentationTime: pts) {
-                self.recordFrameCount += 1
-                self.recordLastPTS = pts
-                self.recordLastAppendAt = now
-            } else {
-                self.recordDroppedFrames += 1
-                if writer.status == .failed {
-                    self.audit("record-failed id=\(self.recordId) writer=\(writer.error?.localizedDescription ?? "unknown") source=\(source)")
-                }
+            self.appendRecordFinalBuffer(pixelBuffer, source: "record-sck-60fps")
+        }
+    }
+    func recorderAppendCG(_ cg: CGImage, source: String) {
+        // recordQueue only (fallback timer).
+        guard isRecording, !paused, recordPauseStartedAt == nil else { return }
+        let scale = min(1.0, 1280.0 / Double(cg.width))
+        let w = max(2, Int(Double(cg.width) * scale) & ~1)
+        let h = max(2, Int(Double(cg.height) * scale) & ~1)
+        if recordWriter == nil {
+            guard createRecordWriter(width: w, height: h) else { return }
+        }
+        if let buffer = compositeRecordFrame(cg, cam: camOn ? latestCamImage : nil) {
+            appendRecordFinalBuffer(buffer, source: source)
+        }
+    }
+    func compositeRecordFrame(_ cg: CGImage, cam: CGImage?) -> CVPixelBuffer? {
+        guard let adaptor = recordAdaptor else { return nil }
+        var buffer: CVPixelBuffer?
+        if let pool = adaptor.pixelBufferPool {
+            CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
+        }
+        if buffer == nil {
+            CVPixelBufferCreate(nil, recordWidth, recordHeight,
+                kCVPixelFormatType_32BGRA, nil, &buffer)
+        }
+        guard let pixelBuffer = buffer else { recordDroppedFrames += 1; return nil }
+        CVPixelBufferLockBaseAddress(pixelBuffer, [])
+        if let ctx = CGContext(data: CVPixelBufferGetBaseAddress(pixelBuffer),
+            width: recordWidth, height: recordHeight, bitsPerComponent: 8,
+            bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer),
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
+                | CGBitmapInfo.byteOrder32Little.rawValue) {
+            ctx.interpolationQuality = .medium
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: recordWidth, height: recordHeight))
+            if let cam = cam {
+                // Recording PiP follows the demo preset.
+                let frac: CGFloat = ["S": 0.16, "M": 0.22, "L": 0.32, "Full": 0.45][camPipPreset] ?? 0.22
+                let pw = CGFloat(recordWidth) * frac
+                let ph = pw * CGFloat(cam.height) / max(1, CGFloat(cam.width))
+                let pip = CGRect(x: CGFloat(recordWidth) - pw - 18, y: 18, width: pw, height: ph)
+                ctx.saveGState()
+                ctx.addPath(CGPath(roundedRect: pip, cornerWidth: 14, cornerHeight: 14, transform: nil))
+                ctx.clip(); ctx.draw(cam, in: pip); ctx.restoreGState()
+                ctx.setStrokeColor(CGColor(red: 1, green: 1, blue: 1, alpha: 0.9)); ctx.setLineWidth(3)
+                ctx.addPath(CGPath(roundedRect: pip, cornerWidth: 14, cornerHeight: 14, transform: nil)); ctx.strokePath()
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(pixelBuffer, [])
+        return pixelBuffer
+    }
+    // recordQueue only. Single append gate at 60fps.
+    func appendRecordFinalBuffer(_ pixelBuffer: CVPixelBuffer, source: String) {
+        guard isRecording, !paused, recordPauseStartedAt == nil,
+              let writer = recordWriter, let input = recordInput,
+              let adaptor = recordAdaptor else { return }
+        let now = Date()
+        let interval = 1.0 / Double(AppDelegate.recordTargetFPS)
+        if recordFrameCount > 0 && now.timeIntervalSince(recordLastAppendAt) < interval - 0.004 { return }
+        if recordFirstFrameAt == nil { recordFirstFrameAt = now }
+        var pts = CMTime(seconds: recordElapsed(), preferredTimescale: 600)
+        if recordFrameCount > 0 && CMTimeCompare(pts, recordLastPTS) <= 0 {
+            pts = CMTimeAdd(recordLastPTS, CMTime(value: 1, timescale: 600))
+        }
+        if recordFrameCount == 0 { writer.startSession(atSourceTime: pts) }
+        guard input.isReadyForMoreMediaData else { recordDroppedFrames += 1; return }
+        if adaptor.append(pixelBuffer, withPresentationTime: pts) {
+            recordFrameCount += 1
+            recordLastPTS = pts
+            recordLastAppendAt = now
+            recordLastFinalBuffer = pixelBuffer
+        } else {
+            recordDroppedFrames += 1
+            if writer.status == .failed {
+                audit("record-failed id=\(recordId) writer=\(writer.error?.localizedDescription ?? "unknown") source=\(source)")
             }
         }
     }
-    func createRecordWriter(firstFrame cg: CGImage) -> Bool {
+    func createRecordWriter(width: Int, height: Int) -> Bool {
         guard let url = recordURL else { return false }
-        let scale = min(1.0, 1280.0 / Double(cg.width))
-        recordWidth = max(2, Int(Double(cg.width) * scale) & ~1)
-        recordHeight = max(2, Int(Double(cg.height) * scale) & ~1)
+        recordWidth = max(2, width & ~1)
+        recordHeight = max(2, height & ~1)
         do {
             let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
             let settings: [String: Any] = [
@@ -755,9 +923,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 AVVideoWidthKey: recordWidth,
                 AVVideoHeightKey: recordHeight,
                 AVVideoCompressionPropertiesKey: [
-                    AVVideoAverageBitRateKey: max(800_000, recordWidth * recordHeight * 4),
-                    AVVideoExpectedSourceFrameRateKey: 30,
-                    AVVideoMaxKeyFrameIntervalKey: 60,
+                    AVVideoAverageBitRateKey: max(4_000_000, recordWidth * recordHeight * 8),
+                    AVVideoExpectedSourceFrameRateKey: AppDelegate.recordTargetFPS,
+                    AVVideoMaxKeyFrameIntervalKey: AppDelegate.recordTargetFPS * 2,
                 ],
             ]
             let input = AVAssetWriterInput(mediaType: .video, outputSettings: settings)
@@ -772,7 +940,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 ])
             guard writer.canAdd(input) else { throw NSError(domain: "GlideRecord", code: 1) }
             writer.add(input)
-            // v2.9.4: mic AAC track when MIC was on at record start.
+            // Mic AAC track when MIC was on at record start.
             recordAudioInput = nil
             if micOn {
                 let aIn = AVAssetWriterInput(mediaType: .audio, outputSettings: [
@@ -786,12 +954,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 throw writer.error ?? NSError(domain: "GlideRecord", code: 2)
             }
             recordWriter = writer; recordInput = input; recordAdaptor = adaptor
-            audit("record-writer-ready id=\(recordId) size=\(recordWidth)x\(recordHeight) fpsCap=30")
+            audit("record-writer-ready id=\(recordId) size=\(recordWidth)x\(recordHeight) fps=\(AppDelegate.recordTargetFPS) decoupled=true")
             return true
         } catch {
             audit("record-failed id=\(recordId) writer-create=\(error.localizedDescription)")
             DispatchQueue.main.async { [weak self] in
                 guard let self = self, self.isRecording else { return }
+                self.stopRecordCapture()
                 self.isRecording = false
                 self.updateRecordPill()
                 self.statusItem?.button?.title = "● Glide"
@@ -2968,7 +3137,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
     func sendFrame(_ cgIn: CGImage, source: String) {
         let capturedAt = Date()
-        recorderAppend(cgIn, source: source) // v2.9.0 session recording feed
+        // v2.9.7: recording is decoupled (own 30fps capture);
+        // this upload path never feeds the recorder.
         frameQueue.async { [weak self] in
             guard let self = self else { return }
             if self.frameSending && Date().timeIntervalSince(self.frameSendingSince) > 4 {
