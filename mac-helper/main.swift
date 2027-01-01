@@ -2335,21 +2335,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // Reliable omnibox navigation: Cmd+L (current tab only, never a
     // tab-strip click), paste via clipboard (unicode typing into
     // Chrome omnibox is unreliable), Enter. Clipboard restored after.
-    func navigateURL(_ raw: String, retried: Bool = false) {
+    @discardableResult func navigateURL(_ raw: String, retried: Bool = false) -> Bool {
         // v2.8.2 strict no: Cmd+L must never navigate the talking
         // window. Switch to a work window, or open a new one, first.
         if frontmostIsProtectedCallWindow() {
             if retried {
-                audit("navigateURL refused: talking window still frontmost, not navigating it")
-                return
+                audit("navigateURL refused: talking window still frontmost, opening a new work window instead of doing nothing")
+                openNewChromeWindow(url: normalizedURL(raw))
+                return false
             }
             ensureMainWindowForAction { [weak self] in self?.navigateURL(raw, retried: true) }
-            return
+            return true
         }
         let url = cleanURLText(raw)
-        guard !url.isEmpty else { return }
+        guard !url.isEmpty else { return false }
         if url == lastNavigationURL && Date().timeIntervalSince(lastNavigationAt) < 15 {
-            audit("navigation ignored: same URL within 15s"); return
+            audit("navigation ignored: same URL within 15s"); return false
         }
         lastNavigationURL = url; lastNavigationAt = Date()
         audit("navigate current tab via Cmd+L+real typing: \(url.prefix(60))")
@@ -2360,6 +2361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             Thread.sleep(forTimeInterval: 0.03)
             self.pressKey(36) // Enter
         }
+        return true
     }
 
     // v1.21 app launching from ANY app: dock clicks / Spotlight typing
@@ -2431,7 +2433,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // callers open a genuinely new separate Chrome window first.
     func mainChromeWindow() -> (win: AXUIElement, frame: CGRect, title: String)? {
         chromeAXWindows()
-            .filter { isWorkTargetWindow(frame: $0.frame, title: $0.title) }
+            // 1 Jan 22:43 IST: a title-less 1000x129 Chrome strip was
+            // picked as the work window, so openWork/layout tiled a
+            // strip and YouTube never appeared. Real work windows
+            // are tall; strips/toolbars are never work targets.
+            .filter { isWorkTargetWindow(frame: $0.frame, title: $0.title)
+                && $0.frame.height > 200 && $0.frame.width > 300 }
             .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
     func raiseAXWindow(_ win: AXUIElement) {
@@ -3804,7 +3811,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
         }
         if let to = step.moveCallWindow { moveCallWindow(to: to, grab: step.callGrab) { _ in } }
-        if step.windowMove != nil || step.windowResize != nil { _ = windowMoveResize(move: step.windowMove, size: step.windowResize) }
+        if step.windowMove != nil || step.windowResize != nil {
+            // Tile the NAMED window element, never frontmost guess
+            // (1 Jan 22:43 IST: raise+tile raced, tile hit a strip).
+            if let t = step.reuseWindowTitle, !t.isEmpty,
+               let hit = allAXWindows().first(where: { $0.title.lowercased().contains(t.lowercased()) }) {
+                _ = windowMoveResize(move: step.windowMove, size: step.windowResize, window: hit.win)
+            } else { _ = windowMoveResize(move: step.windowMove, size: step.windowResize) }
+        }
         var stepReused = false
         if let wt = step.reuseWindowTitle, !wt.isEmpty { stepReused = raiseWindow(titleContains: wt).hasPrefix("raised-window") }
         if !stepReused, let u = step.openURL, !u.isEmpty { openInBrowser(u, reuseExisting: step.reuseExisting == true) }
@@ -5429,18 +5443,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         lastTalkingPinAt = Date()
         let frontApp = NSWorkspace.shared.frontmostApplication
         let work = splitWorkCandidate()
+        // Pin must never fight the chosen layout (1 Jan 22:43 IST:
+        // pin re-tiled equal split to 75/25 and stole focus, so
+        // typing leaked into chat). Only repair overlap, using the
+        // layout's own frames; corner overlap is intentional.
         if layoutMode != "corner", let work = work, talk.frame.intersects(work.frame) {
-            // Tile like splitScreen so neither window can cover the
-            // other: work left 75 percent, talking right 25 percent.
-            _ = windowMoveResize(move: Point(x: 0, y: 28), size: Size2(w: 740, h: 945), window: work.win)
-            _ = windowMoveResize(move: Point(x: 745, y: 28), size: Size2(w: 250, h: 945), window: talk.win)
+            let wf = layoutMode == "equal" ? (Point(x: 0, y: 34), Size2(w: 495, h: 904))
+                                           : (Point(x: 0, y: 34), Size2(w: 740, h: 904))
+            let tf = layoutMode == "equal" ? (Point(x: 500, y: 34), Size2(w: 500, h: 904))
+                                           : (Point(x: 745, y: 34), Size2(w: 250, h: 904))
+            _ = windowMoveResize(move: wf.0, size: wf.1, window: work.win)
+            _ = windowMoveResize(move: tf.0, size: tf.1, window: talk.win)
             if let moved = talkingWindowCandidate() { talk = moved }
         }
         raiseAXWindow(talk.win)
-        // Focus returns to whatever Himanshu was actually using;
-        // the talking window stays visible on the right because
-        // the frames no longer overlap.
-        if let frontApp = frontApp, frontApp.processIdentifier != talk.app.processIdentifier {
+        // Focus returns to the exact work WINDOW element, even when
+        // work and talking share Chrome (app-activate alone left
+        // chat key, so the next typing leaked into chat).
+        if let work = work, !CFEqual(work.win, talk.win) {
+            raiseAXWindow(work.win)
+            work.app.activate(options: [.activateIgnoringOtherApps])
+        } else if let frontApp = frontApp, frontApp.processIdentifier != talk.app.processIdentifier {
             frontApp.activate(options: [.activateIgnoringOtherApps])
         }
         let f = axFrame(talk.win)
@@ -5655,6 +5678,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             pressKeyWithFlags(46, .maskCommand) // Cmd+M minimise, shortcut first
             audit("minimizeWindow via Cmd+M shortcut")
             forceFreshFrame(); return "minimizeWindow-cmd-m"
+        case "minimizeTalkingWindow":
+            // Explicit user request only (1 Jan 22:43 IST): generic
+            // minimizeWindow refuses the talking window, so a named
+            // explicit route minimises it via AX, never Cmd+M guess.
+            guard let talk = talkingWindowCandidate() else { forceFreshFrame(); return "minimizeTalkingWindow-not-found" }
+            _ = AXUIElementSetAttributeValue(talk.win, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+            audit("minimizeTalkingWindow explicit ax-minimized title='\(talk.title.prefix(40))'")
+            forceFreshFrame(); return "minimizeTalkingWindow-ax"
         case "zoomWindow":
             _ = dodgeGlideChrome(awayFrom: CGPoint(x: (NSScreen.screens.first ?? NSScreen.main!).frame.midX, y: 20), reason: "zoomWindow")
             if let win = frontmostAXWindow(), let btn = axButtonElement(win, "AXZoomButton"), pressAXButton(btn) {
@@ -5758,9 +5789,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "frameBytes": lastFrameBytes, "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording,
             "glide": glideState(),
         ]
-        guard let payload = try? JSONSerialization.data(withJSONObject: body) else { return }
+        guard let payload = try? JSONSerialization.data(withJSONObject: body) else {
+            audit("sendAck json failed, ack dropped"); return
+        }
         if wsConnected, wsFrameCapable, let task = wsTask, let text = String(data: payload, encoding: .utf8) {
-            task.send(.string(text)) { _ in }
+            // 1 Jan 22:43 IST: ack froze 70s+ over WS while frames
+            // stayed fresh; layout then read stale windows. WS send
+            // error now falls back to HTTP ack, never silent.
+            task.send(.string(text)) { [weak self] err in
+                guard let self = self, err != nil else { return }
+                self.audit("sendAck ws failed, http fallback")
+                guard let url = URL(string: self.config.baseURL + "/api/ack") else { return }
+                var req = URLRequest(url: url)
+                req.httpMethod = "POST"
+                req.setValue("application/json", forHTTPHeaderField: "content-type")
+                req.setValue(self.config.userToken, forHTTPHeaderField: "x-user-token")
+                req.httpBody = payload; req.timeoutInterval = 2
+                URLSession.shared.dataTask(with: req).resume()
+            }
             return
         }
         guard let url = URL(string: config.baseURL + "/api/ack") else { return }
