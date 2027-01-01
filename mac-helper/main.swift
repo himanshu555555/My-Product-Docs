@@ -1575,9 +1575,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         orb.font = NSFont.systemFont(ofSize: 16, weight: .bold); orb.textColor = AriaBrand.emerald
         orb.toolTip = "Glide by Aria"
         orb.frame = NSRect(x: 10, y: 11, width: 22, height: 22); fx.addSubview(orb); barOrb = orb
-        let pill = NSTextField(labelWithString: "GLIDE  ›")
+        let pill = NSTextField(labelWithString: "GLIDE v3.0.2 (60)  ›") // build60 visible version display
         pill.font = NSFont.systemFont(ofSize: 14, weight: .heavy); pill.textColor = .white
-        pill.frame = NSRect(x: 34, y: 12, width: 62, height: 20); fx.addSubview(pill); barPillLabel = pill
+        pill.frame = NSRect(x: 34, y: 12, width: 132, height: 20); fx.addSubview(pill); barPillLabel = pill
         let status = NSTextField(labelWithString: "Aria · Ready")
         status.font = NSFont.systemFont(ofSize: 14, weight: .semibold); status.textColor = .white
         status.frame = NSRect(x: 32, y: 8, width: 78, height: 20); status.isHidden = true; fx.addSubview(status)
@@ -1622,7 +1622,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         for b in barButtons where b.tag == 1 || b.tag == 2 { b.isHidden = true } // collapsed pill: orb + GLIDE + END
         // Click-to-expand overlay over orb+label (not END).
         let clickBtn = NSButton(title: "", target: self, action: #selector(toggleBarFromPill))
-        clickBtn.isBordered = false; clickBtn.frame = NSRect(x: 0, y: 0, width: 96, height: 44)
+        clickBtn.isBordered = false; clickBtn.frame = NSRect(x: 0, y: 0, width: 164, height: 44)
         clickBtn.toolTip = "Glide: click or hover to expand (Control+Option+G)"
         fx.addSubview(clickBtn); barPillClick = clickBtn
         fx.addTrackingArea(NSTrackingArea(rect: fx.bounds, options: [.mouseEnteredAndExited,.activeAlways,.inVisibleRect], owner: self, userInfo: nil))
@@ -1715,7 +1715,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if expand { barLastHoverAt = Date(); scheduleBarCollapse() }
         guard barExpanded != expand else { return }; barExpanded = expand
         let screen = NSScreen.screens.first ?? NSScreen.main!
-        let w: CGFloat = expand ? 760 : 148, h: CGFloat = expand ? 44 : 44
+        let w: CGFloat = expand ? 760 : 216 // build60 version pill fits, h: CGFloat = expand ? 44 : 44
         var f = win.frame
         if barDodged { f.origin.x = screen.frame.midX - w/2 }
         else { f.origin.x = screen.frame.maxX - w - 10; f.origin.y = screen.frame.midY - h/2 }
@@ -1728,7 +1728,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if let end = barButtons.first(where: { $0.title == "END" }) {
             end.isHidden = false
             end.frame = expand ? NSRect(x: 212, y: 9, width: 56, height: 26)
-                               : NSRect(x: 98, y: 9, width: 42, height: 26)
+                               : NSRect(x: 168, y: 9, width: 42, height: 26)
             colourBarButton(end, .systemRed)
         }
         barPillLabel?.isHidden = expand; barPillClick?.isHidden = expand
@@ -2019,7 +2019,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if killSwitch { barStatus?.stringValue = "STOPPED · You"; barOrb?.textColor = .systemRed }
         else if userControl { barStatus?.stringValue = "You · Control"; barOrb?.textColor = AriaBrand.amber }
         else if paused { barStatus?.stringValue = "Aria · Paused"; barOrb?.textColor = AriaBrand.amber }
-        else { barStatus?.stringValue = "Aria · Ready"; barOrb?.textColor = AriaBrand.emerald }
+        else { barStatus?.stringValue = "Ready b60"; barOrb?.textColor = AriaBrand.emerald } // build60 visible version
         // v2.9.6: captions live in their own area, never in the
         // dock; button fonts: ON green, OFF white, recording red.
         colourBarButton(barControlButton, userControl ? AriaBrand.amber : .systemGreen)
