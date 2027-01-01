@@ -1540,8 +1540,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // (the v1.12 popup spam). Grant state afterwards is tracked
     // silently via CGPreflightScreenCaptureAccess (no dialog).
     func requestScreenRecordingOnce(source: String) {
-        guard !didRequestScreenRecording, !CGPreflightScreenCaptureAccess() else { return }
+        // build61: once per 24h across launches, never dialog loop.
+        let last = UserDefaults.standard.double(forKey: "glideSRRequestAt")
+        guard !didRequestScreenRecording, !CGPreflightScreenCaptureAccess(),
+              Date().timeIntervalSince1970 - last > 86400 else {
+            audit("screenRecording request suppressed cooldown/granted (\(source))"); return
+        }
         didRequestScreenRecording = true
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "glideSRRequestAt")
         audit("screenRecording request once (\(source))")
         _ = CGRequestScreenCaptureAccess()
     }
