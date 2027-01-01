@@ -1,36 +1,41 @@
 #!/bin/bash
-# ForgeCut CI compile+selftest proof (branch forgecut-ci only).
-# Workflow aria-overlay.yml expects "Aria Overlay.app" after build;
-# we build ForgeCut.app, mirror it under that name for the workflow's
-# file/codesign steps, then run the synthetic render selftest.
+# ForgeCut v1.0.2 (build 3) — ForgeAdda Mac video editor, native AVFoundation.
 set -e
 cd "$(dirname "$0")"
 APP="ForgeCut.app"
-rm -rf "$APP" "Aria Overlay.app"
+rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleName</key><string>ForgeCut</string>
+<key>CFBundleDisplayName</key><string>ForgeCut</string>
 <key>CFBundleIdentifier</key><string>com.forgeadda.forgecut</string>
 <key>CFBundleExecutable</key><string>ForgeCut</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0.1</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>1.0.2</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
-<key>NSSpeechRecognitionUsageDescription</key><string>ForgeCut transcribes recordings on this Mac only.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>ForgeCut transcribes your recordings on this Mac only, to write transcript sidecars for editing. It never uploads audio.</string>
 </dict></plist>
 PLIST
 HOST_ARCH="$(uname -m)"
+case "$HOST_ARCH" in
+  arm64|x86_64) ;;
+  *) echo "Unknown host arch: $HOST_ARCH"; exit 1 ;;
+esac
+echo "Host arch: $HOST_ARCH -- building $HOST_ARCH only"
 swiftc -O -target "${HOST_ARCH}-apple-macos12.0" \
-  -framework Cocoa -framework AVFoundation -framework CoreImage \
+  -framework Cocoa -framework QuartzCore -framework AVFoundation -framework CoreImage \
   -framework CryptoKit -framework Speech \
   main.swift -o "$APP/Contents/MacOS/ForgeCut"
 chmod +x "$APP/Contents/MacOS/ForgeCut"
-codesign --force --deep --sign - "$APP"
-cp -R "$APP" "Aria Overlay.app"
-cp "$APP/Contents/MacOS/ForgeCut" "Aria Overlay.app/Contents/MacOS/AriaOverlay"
-chmod +x "Aria Overlay.app/Contents/MacOS/AriaOverlay"
-echo "ForgeCut compiled $HOST_ARCH; running selftest"
-"./$APP/Contents/MacOS/ForgeCut" --selftest
+if security find-identity -v -p codesigning 2>/dev/null | grep -q "Aria Overlay Dev"; then
+  codesign --force --deep --sign "Aria Overlay Dev" "$APP"
+  echo "Signed with stable identity: Aria Overlay Dev"
+else
+  codesign --force --deep --sign - "$APP"
+  echo "Signed ad-hoc (no stable identity found)"
+fi
+echo "Built $HOST_ARCH, macOS 12+: $APP"

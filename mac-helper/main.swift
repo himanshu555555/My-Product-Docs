@@ -1,4 +1,4 @@
-// ForgeCut v1.0.1 (build 2) — ForgeAdda's own Mac video editor.
+// ForgeCut v1.0.2 (build 3) — ForgeAdda's own Mac video editor.
 // Native Swift + AVFoundation only. No ffmpeg, no Instagram Edits, no
 // accounts, no uploads: edits Glide recordings locally on Himanshu's Mac.
 //
@@ -16,13 +16,14 @@
 // signal lime #C6F135, header band top at y=300, stage 640..1320,
 // footer 1820..1920, canvas 1080x1920. Complete-sentence captions only.
 import Cocoa
+import QuartzCore
 import AVFoundation
 import CoreImage
 import CryptoKit
 import Speech
 
-let FC_VERSION = "1.0.1"
-let FC_BUILD = 2
+let FC_VERSION = "1.0.2"
+let FC_BUILD = 3
 let CANVAS_W: CGFloat = 1080
 let CANVAS_H: CGFloat = 1920
 let HEADER_Y_TOP: CGFloat = 300          // requirement: y >= 300
@@ -381,7 +382,7 @@ func render(job: Job) -> RenderResult? {
     let blurs = job.blurSegments ?? []
     if !blurs.isEmpty {
         let asset2 = AVURLAsset(url: pass1)
-        let vc2 = AVMutableVideoComposition(asset: asset2) { request in
+        let vc2 = AVMutableVideoComposition(asset: asset2, applyingCIFiltersWithHandler: { request in
             let t = CMTimeGetSeconds(request.compositionTime)
             var img = request.sourceImage
             for b in blurs where t >= b.start && t <= b.end {
@@ -395,7 +396,7 @@ func render(job: Job) -> RenderResult? {
                 img = cropped.composited(over: img)
             }
             request.finish(with: img, context: nil)
-        }
+        })
         vc2.renderSize = CGSize(width: CANVAS_W, height: CANVAS_H)
         vc2.frameDuration = CMTime(value: 1, timescale: 30)
         let pass2 = work.appendingPathComponent("pass2.mp4")
