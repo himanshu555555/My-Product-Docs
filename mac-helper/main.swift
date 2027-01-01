@@ -5552,8 +5552,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // never used). skipAd = AX-find the Skip button and click its
     // centre; no blind fallback click. quitOverlay = really quit
     // (ack first, so closing is provable, not capture-pause).
-    @discardableResult
-
     var gestureWindow: NSWindow?
     func showGesture(_ name: String) -> String {
         let map = ["kiss":"💋","wave":"👋","thumbsup":"👍","heart":"❤️","clap":"👏","celebrate":"🎉"]
@@ -5580,6 +5578,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         audit("gesture \(name)")
         return "gesture-\(name)"
     }
+    @discardableResult
     func performRecoveryAction(_ action: String, marks: Marks? = nil) -> String {
         audit("recovery action \(action) frontmost=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
         suppressMouseUntil = Date().addingTimeInterval(0.25)
