@@ -4700,8 +4700,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }.resume()
     }
     func applyUpdate(build: Int, url: URL, sha: String) {
-        guard !updateBusy, !typingActive, !userControl else {
-            audit("update deferred build=\(build) busy/typing/user"); return
+        guard !updateBusy, !typingActive, !userControl, !isRecording else {
+            audit("update deferred build=\(build) retry-60s"); DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in self?.checkForUpdate() }; return
         }
         updateBusy = true
         audit("update downloading build=\(build)")
@@ -4709,11 +4709,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         URLSession.shared.downloadTask(with: url) { [weak self] tmp, _, _ in
             guard let self = self, let tmp = tmp,
                   let data = try? Data(contentsOf: tmp) else {
-                self?.updateBusy = false; self?.audit("update download failed"); return
+                self?.updateBusy = false; self?.audit("update download failed self-heal-retry-next-check"); return
             }
             let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
             guard digest == sha.lowercased() else {
-                self.updateBusy = false; self.audit("update sha mismatch, refused"); return
+                self.updateBusy = false; self.audit("update sha mismatch, refused kept-current"); return
             }
             let fm = FileManager.default
             let dir = fm.temporaryDirectory.appendingPathComponent("glide-update-\(build)")
@@ -4729,13 +4729,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 for case let f as URL in en where f.lastPathComponent == "Install-Glide.command" { installer = f; break }
             }
             guard let installer = installer else {
-                self.updateBusy = false; self.audit("update installer not found"); return
+                self.updateBusy = false; self.audit("update installer not found kept-current"); return
             }
             let run = Process(); run.executableURL = URL(fileURLWithPath: "/bin/bash")
             run.arguments = [installer.path, "--update"]
             run.currentDirectoryURL = installer.deletingLastPathComponent()
             do { try run.run() } catch {
-                self.updateBusy = false; self.audit("update installer launch failed"); return
+                self.updateBusy = false; self.audit("update installer launch failed kept-current"); return
             }
             self.audit("update installer launched build=\(build), quitting for swap")
             DispatchQueue.main.async { NSApp.terminate(nil) }
@@ -5946,7 +5946,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "frameAgeMs": lastCapturedAtMs > 0 ? Int(Date().timeIntervalSince1970 * 1000) - lastCapturedAtMs : -1,
             "encodeMs": Int(lastEncodeMs), "uploadRttMs": Int(lastUploadRttMs),
             "frameBytes": lastFrameBytes, "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording,
-            "glide": glideState(),
+            "glide": glideState(), "build": Self.glideBuild, "version": "3.0.2",
         ]
         guard let payload = try? JSONSerialization.data(withJSONObject: body) else {
             audit("sendAck json failed, ack dropped"); return
