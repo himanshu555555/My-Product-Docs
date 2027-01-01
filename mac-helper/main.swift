@@ -1715,7 +1715,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if expand { barLastHoverAt = Date(); scheduleBarCollapse() }
         guard barExpanded != expand else { return }; barExpanded = expand
         let screen = NSScreen.screens.first ?? NSScreen.main!
-        let w: CGFloat = expand ? 760 : 216 // build60 version pill fits, h: CGFloat = expand ? 44 : 44
+        let w: CGFloat = expand ? 760 : 216, h: CGFloat = 44 // build60 version pill fits
         var f = win.frame
         if barDodged { f.origin.x = screen.frame.midX - w/2 }
         else { f.origin.x = screen.frame.maxX - w - 10; f.origin.y = screen.frame.midY - h/2 }
