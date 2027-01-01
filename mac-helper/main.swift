@@ -525,6 +525,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     var unifiedMicMeterTrack: NSView?; var unifiedMicMeterFill: NSView?
     var unifiedPlaceholderLabel: NSTextField?
     var unifiedRecButton: NSButton?
+    var unifiedCamButton: NSButton?; var unifiedMicButton: NSButton?
     var barRecButton: NSButton?
     var micMeterWindow: NSWindow?; var micMeterLabel: NSTextField?
     var micLevel = 0.0; var lastMicMeterAt = Date.distantPast
@@ -5901,16 +5902,18 @@ extension AppDelegate {
         camPipPreviewLayer?.frame = host.bounds
         camPipLabel?.frame = NSRect(x: 10, y: h - 26, width: 190, height: 18)
         unifiedStatusLabel?.frame = NSRect(x: 10, y: h - 48, width: w - 20, height: 18)
-        unifiedMicLabel?.frame = NSRect(x: 176, y: 26, width: max(90, w - 210), height: 18)
+        unifiedMicLabel?.frame = NSRect(x: 10, y: 42, width: max(90, w - 20), height: 18)
         unifiedMicMeterTrack?.frame = NSRect(x: 10, y: 30, width: w - 20, height: 10)
         let meterFrac = CGFloat(max(0, min(1, micLevel)))
         unifiedMicMeterFill?.frame = NSRect(x: 10, y: 30, width: (w - 20) * meterFrac, height: 10)
         unifiedPlaceholderLabel?.frame = NSRect(x: 16, y: h / 2 - 14, width: w - 32, height: 28)
-        unifiedRecButton?.frame = NSRect(x: w - 118, y: h - 34, width: 80, height: 24)
+        unifiedRecButton?.frame = NSRect(x: w - 92, y: 4, width: 84, height: 22)
         camPipHideButton?.frame = NSRect(x: w - 34, y: h - 34, width: 28, height: 28)
         camPipGripLabel?.frame = NSRect(x: w - 24, y: 2, width: 20, height: 18)
+        unifiedCamButton?.frame = NSRect(x: 8, y: 4, width: 82, height: 22)
+        unifiedMicButton?.frame = NSRect(x: 94, y: 4, width: 82, height: 22)
         for (i, b) in camPipSizeButtons.enumerated() {
-            b.frame = NSRect(x: 8 + CGFloat(i) * 40, y: 6, width: 36, height: 20)
+            b.frame = NSRect(x: 180 + CGFloat(i) * 34, y: 4, width: 32, height: 20)
             b.contentTintColor = ["S", "M", "L", "Full"][i] == camPipPreset ? .systemGreen : .white
         }
     }
@@ -5993,6 +5996,10 @@ extension AppDelegate {
         unifiedMicMeterTrack?.isHidden = !(micOn || voiceRecording)
         unifiedMicMeterFill?.isHidden = !(micOn || voiceRecording)
         unifiedMicLabel?.isHidden = !(micOn || voiceRecording)
+        unifiedCamButton?.title = camOn ? "● CAM ON" : "○ CAM OFF"
+        unifiedCamButton?.contentTintColor = camOn ? .systemGreen : .white
+        unifiedMicButton?.title = micOn ? "● MIC ON" : "○ MIC OFF"
+        unifiedMicButton?.contentTintColor = micOn ? .systemGreen : .white
         unifiedRecButton?.title = isRecording ? "■ Stop" : "● REC"
         unifiedRecButton?.contentTintColor = isRecording ? .systemRed : .white
         layoutCamPip()
@@ -6125,6 +6132,21 @@ extension AppDelegate {
             placeholder.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
             placeholder.textColor = .white; placeholder.alignment = .center
             host.addSubview(placeholder)
+            // v2.9.9 visible working controls IN the one box:
+            // camera open/close, mic mute/open-close, recording,
+            // each with clear ON/OFF state colour + label.
+            let camBtn = NSButton(title: "○ CAM", target: self,
+                                  action: #selector(toggleCamFromBar))
+            camBtn.isBordered = false
+            camBtn.font = NSFont.systemFont(ofSize: 12, weight: .bold)
+            camBtn.toolTip = "Open or close the camera."
+            host.addSubview(camBtn)
+            let micBtn = NSButton(title: "○ MIC", target: self,
+                                  action: #selector(toggleMicFromBar))
+            micBtn.isBordered = false
+            micBtn.font = NSFont.systemFont(ofSize: 12, weight: .bold)
+            micBtn.toolTip = "Mute or open the microphone."
+            host.addSubview(micBtn)
             let recBtn = NSButton(title: "● REC", target: self,
                                   action: #selector(toggleRecordingFromPill))
             recBtn.isBordered = false
@@ -6137,6 +6159,7 @@ extension AppDelegate {
             unifiedStatusLabel = status; unifiedMicLabel = micLabel
             unifiedMicMeterTrack = meterTrack; unifiedMicMeterFill = meterFill
             unifiedPlaceholderLabel = placeholder; unifiedRecButton = recBtn
+            unifiedCamButton = camBtn; unifiedMicButton = micBtn
             micMeterLabel = micLabel
             layoutCamPip()
         }
