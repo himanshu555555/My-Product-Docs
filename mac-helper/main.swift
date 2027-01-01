@@ -5570,14 +5570,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             let label = NSTextField(labelWithString: emoji)
             label.font = NSFont.systemFont(ofSize: 180); label.alignment = .center
             label.frame = NSRect(x: 0, y: 30, width: size, height: 200)
-            win.contentView = label; win.alphaValue = 0
+            win.contentView = label
             win.orderFrontRegardless()
             self.gestureWindow = win
-            NSAnimationContext.runAnimationGroup { ctx in ctx.duration = 0.35; win.animator().alphaValue = 1 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
-                NSAnimationContext.runAnimationGroup({ ctx in ctx.duration = 0.4; win.animator().alphaValue = 0 }) {
-                    win.orderOut(nil); if self.gestureWindow === win { self.gestureWindow = nil }
-                }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) {
+                win.orderOut(nil); if self.gestureWindow === win { self.gestureWindow = nil }
             }
         }
         audit("gesture \(name)")
