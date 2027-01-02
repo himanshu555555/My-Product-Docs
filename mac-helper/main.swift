@@ -1,4 +1,4 @@
-// ForgeCut v1.1.0 (build 5) — ForgeAdda's own Mac video editor.
+// ForgeCut v1.2.0 (build 6) — ForgeAdda's own Mac video editor.
 // Native Swift + AVFoundation only. No ffmpeg, no Instagram Edits, no
 // accounts, no uploads: edits Glide recordings locally on Himanshu's Mac.
 //
@@ -23,8 +23,8 @@ import CoreImage
 import CryptoKit
 import Speech
 
-let FC_VERSION = "1.1.0"
-let FC_BUILD = 5
+let FC_VERSION = "1.2.0"
+let FC_BUILD = 6
 let CANVAS_W: CGFloat = 1080
 let CANVAS_H: CGFloat = 1920
 let HEADER_Y_TOP: CGFloat = 300          // requirement: y >= 300
@@ -32,6 +32,57 @@ let HEADER_H: CGFloat = 300
 let STAGE_Y_TOP: CGFloat = 640
 let STAGE_H: CGFloat = 680
 let FOOTER_Y_TOP: CGFloat = 1820
+// Build6 format presets: Reel/Shorts keep the locked 1080x1920 header
+// y=300 template; YouTube 16:9, square and 4:5 scale the same ink/lime
+// system. Geometry is top-left origin, like the job schema.
+struct CanvasFormat {
+    var name: String; var w: CGFloat; var h: CGFloat
+    var headerY: CGFloat; var headerH: CGFloat
+    var stageY: CGFloat; var stageH: CGFloat
+    var footerY: CGFloat; var captionBottom: CGFloat
+    var headerFont: CGFloat; var captionFont: CGFloat
+}
+func formatPreset(_ name: String?) -> CanvasFormat {
+    switch (name ?? "reel").lowercased() {
+    case "youtube", "16:9", "landscape", "yt":
+        return CanvasFormat(name: "youtube", w: 1920, h: 1080, headerY: 48,
+            headerH: 150, stageY: 228, stageH: 640, footerY: 972,
+            captionBottom: 150, headerFont: 64, captionFont: 44)
+    case "square", "1:1":
+        return CanvasFormat(name: "square", w: 1080, h: 1080, headerY: 96,
+            headerH: 200, stageY: 332, stageH: 500, footerY: 940,
+            captionBottom: 180, headerFont: 72, captionFont: 46)
+    case "portrait45", "4:5", "portrait":
+        return CanvasFormat(name: "portrait45", w: 1080, h: 1350, headerY: 160,
+            headerH: 240, stageY: 440, stageH: 640, footerY: 1210,
+            captionBottom: 210, headerFont: 80, captionFont: 50)
+    case "shorts", "short":
+        return CanvasFormat(name: "shorts", w: CANVAS_W, h: CANVAS_H,
+            headerY: HEADER_Y_TOP, headerH: HEADER_H, stageY: STAGE_Y_TOP,
+            stageH: STAGE_H, footerY: FOOTER_Y_TOP, captionBottom: 300,
+            headerFont: 88, captionFont: 54)
+    default:  // reel 9:16, locked template
+        return CanvasFormat(name: "reel", w: CANVAS_W, h: CANVAS_H,
+            headerY: HEADER_Y_TOP, headerH: HEADER_H, stageY: STAGE_Y_TOP,
+            stageH: STAGE_H, footerY: FOOTER_Y_TOP, captionBottom: 300,
+            headerFont: 88, captionFont: 54)
+    }
+}
+// Motion presets (CapCut/Premiere-class, native CALayer, Rs0): kinetic
+// word-stagger header, spring-pop captions, slide-up, fade, wipe edge.
+let MOTION_PRESETS = ["kinetic", "spring-pop", "slide-up", "fade", "wipe", "none"]
+func fontName(_ job: Job, bold: Bool) -> String {
+    // Free-font names used if installed on the Mac (Archivo/Inter are the
+    // ForgeAdda brand fonts, Anton/Archivo Black kinetic display);
+    // CTFont substitutes a system face when absent -- never a download.
+    switch (job.font ?? "archivo").lowercased() {
+    case "inter": return bold ? "Inter-Bold" : "Inter-Regular"
+    case "anton": return "Anton-Regular"
+    case "archivo-black": return "ArchivoBlack-Regular"
+    case "helvetica": return bold ? "Helvetica-Bold" : "Helvetica"
+    default: return bold ? "Archivo-Bold" : "Archivo-Regular"
+    }
+}
 let INK = NSColor(red: 0x0B/255, green: 0x0B/255, blue: 0x0C/255, alpha: 1)
 let LIME = NSColor(red: 0xC6/255, green: 0xF1/255, blue: 0x35/255, alpha: 1)
 let WHITE = NSColor.white
@@ -75,6 +126,16 @@ struct VoiceoverSpec: Codable {
     var volume: Double?      // voiceover volume, default 1.0
     var originalVolume: Double?  // in mix mode, default 0.25 (ducked)
 }
+struct VoiceCloneSpec: Codable {
+    var provider: String?     // hook only: no clone is generated in-app
+    var consent: Bool?        // must be true or the render is refused
+    var disclosure: String?   // burned into caption.txt, AI label stays ON
+}
+struct AvatarSpec: Codable {
+    var provider: String?     // hook only: avatar video arrives as an input
+    var consent: Bool?
+    var disclosure: String?
+}
 struct Job: Codable {
     var inputs: [InputSpec]
     var output: String
@@ -89,6 +150,13 @@ struct Job: Codable {
     var qaCount: Int?
     var transcript: Bool?
     var captionLine: [String]?
+    var format: String?       // reel|shorts|youtube|square|portrait45
+    var motion: String?       // kinetic|spring-pop|slide-up|fade|wipe|none
+    var font: String?         // archivo|inter|anton|archivo-black|helvetica
+    var cameraZoom: Double?   // Theatre-style push-in, e.g. 1.10
+    var engines: [String]?    // reel-engine hooks: physics|camera|bloom|dof|synth|blender|hyperframes|ffmpeg|describe|world
+    var voiceClone: VoiceCloneSpec?
+    var avatar: AvatarSpec?
 }
 
 // MARK: - SRT
@@ -226,27 +294,29 @@ func export(_ asset: AVAsset, to url: URL,
     }
     return true
 }
-func stageTransform(track: AVAssetTrack) -> CGAffineTransform {
+func stageTransform(track: AVAssetTrack, fmt: CanvasFormat) -> CGAffineTransform {
     let rect = CGRect(origin: .zero, size: track.naturalSize)
         .applying(track.preferredTransform)
     let w = abs(rect.width), h = abs(rect.height)
     guard w > 0, h > 0 else { return .identity }
-    let scale = min(CANVAS_W / w, STAGE_H / h)
-    let tx = (CANVAS_W - w * scale) / 2 - rect.origin.x * scale
-    let ty = STAGE_Y_TOP + (STAGE_H - h * scale) / 2 - rect.origin.y * scale
+    let scale = min(fmt.w / w, fmt.stageH / h)
+    let tx = (fmt.w - w * scale) / 2 - rect.origin.x * scale
+    let ty = fmt.stageY + (fmt.stageH - h * scale) / 2 - rect.origin.y * scale
     return track.preferredTransform
         .concatenating(CGAffineTransform(scaleX: scale, y: scale))
         .concatenating(CGAffineTransform(translationX: tx, y: ty))
 }
 
 // MARK: - Overlay layers (CALayer origin is bottom-left: y = H - yTop - h)
-func layerY(_ yTop: CGFloat, _ h: CGFloat) -> CGFloat { CANVAS_H - yTop - h }
+func layerY(_ fmt: CanvasFormat, _ yTop: CGFloat, _ h: CGFloat) -> CGFloat {
+    fmt.h - yTop - h
+}
 func textLayer(_ text: String, size: CGFloat, color: NSColor, bold: Bool = true,
-               frame: CGRect, align: CATextLayerAlignmentMode = .center) -> CATextLayer {
+               frame: CGRect, align: CATextLayerAlignmentMode = .center,
+               font: String = "Helvetica-Bold") -> CATextLayer {
     let l = CATextLayer()
     l.string = text
-    l.font = CTFontCreateWithName((bold ? "Helvetica-Bold" : "Helvetica") as CFString,
-                                  size, nil)
+    l.font = CTFontCreateWithName(font as CFString, size, nil)
     l.fontSize = size
     l.foregroundColor = color.cgColor
     l.alignmentMode = align
@@ -255,54 +325,117 @@ func textLayer(_ text: String, size: CGFloat, color: NSColor, bold: Bool = true,
     l.frame = frame
     return l
 }
-func overlayLayer(job: Job, cues: [Cue]) -> CALayer {
+func motionAnim(_ layer: CALayer, preset: String, delay: Double,
+                rise: CGFloat = 60) {
+    // Deterministic CALayer motion, timed from composition zero so the
+    // export (not wall clock) drives it. AVCoreAnimationBeginTimeAtZero
+    // is the export timeline origin.
+    guard preset != "none" else { return }
+    let t0 = AVCoreAnimationBeginTimeAtZero + delay
+    func add(_ a: CAAnimation, _ key: String) {
+        a.beginTime = t0; a.fillMode = .backwards; a.isRemovedOnCompletion = false
+        layer.add(a, forKey: key)
+    }
+    switch preset {
+    case "fade":
+        let a = CABasicAnimation(keyPath: "opacity")
+        a.fromValue = 0; a.toValue = 1; a.duration = 0.45; add(a, "fc-fade")
+    case "spring-pop":
+        let a = CASpringAnimation(keyPath: "transform.scale")
+        a.fromValue = 0.82; a.toValue = 1; a.damping = 11; a.stiffness = 220
+        a.mass = 1; a.duration = a.settlingDuration; add(a, "fc-pop")
+        let f = CABasicAnimation(keyPath: "opacity")
+        f.fromValue = 0; f.toValue = 1; f.duration = 0.25; add(f, "fc-pop-fade")
+    case "wipe":
+        let a = CABasicAnimation(keyPath: "transform.scale.x")
+        a.fromValue = 0.02; a.toValue = 1; a.duration = 0.5
+        a.timingFunction = CAMediaTimingFunction(name: .easeOut); add(a, "fc-wipe")
+    default:  // kinetic + slide-up: rise with ease-out, slight overshoot feel
+        let a = CABasicAnimation(keyPath: "position.y")
+        a.fromValue = layer.position.y - rise; a.toValue = layer.position.y
+        a.duration = 0.55
+        a.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+        add(a, "fc-rise")
+        let f = CABasicAnimation(keyPath: "opacity")
+        f.fromValue = 0; f.toValue = 1; f.duration = 0.35; add(f, "fc-rise-fade")
+    }
+}
+func overlayLayer(job: Job, cues: [Cue], fmt: CanvasFormat) -> CALayer {
+    let preset = (job.motion ?? "kinetic").lowercased()
     let parent = CALayer()
-    parent.frame = CGRect(x: 0, y: 0, width: CANVAS_W, height: CANVAS_H)
+    parent.frame = CGRect(x: 0, y: 0, width: fmt.w, height: fmt.h)
     parent.isGeometryFlipped = false
-    // Ink background everywhere the stage video does not cover.
     let bg = CALayer()
     bg.frame = parent.frame; bg.backgroundColor = INK.cgColor
     parent.addSublayer(bg)
-    // Lime header band, top edge exactly y=300.
+    // Lime header band (reel/shorts: top edge exactly y=300, locked).
     let band = CALayer()
-    band.frame = CGRect(x: 0, y: layerY(HEADER_Y_TOP, HEADER_H),
-                        width: CANVAS_W, height: HEADER_H)
+    band.frame = CGRect(x: 0, y: layerY(fmt, fmt.headerY, fmt.headerH),
+                        width: fmt.w, height: fmt.headerH)
     band.backgroundColor = LIME.cgColor
     parent.addSublayer(band)
+    motionAnim(band, preset: preset == "kinetic" ? "wipe" : preset, delay: 0)
     let eyebrow = job.eyebrow ?? "HYPE X-RAY"
-    parent.addSublayer(textLayer(eyebrow, size: 34, color: INK, frame: CGRect(
-        x: 40, y: layerY(HEADER_Y_TOP + 26, 44), width: CANVAS_W - 80, height: 44)))
+    let eye = textLayer(eyebrow, size: fmt.headerFont * 0.4, color: INK,
+        frame: CGRect(x: 40, y: layerY(fmt, fmt.headerY + fmt.headerH * 0.08,
+                      fmt.headerFont * 0.55),
+                      width: fmt.w - 80, height: fmt.headerFont * 0.55),
+        font: fontName(job, bold: true))
+    parent.addSublayer(eye); motionAnim(eye, preset: preset, delay: 0.08)
     let header = (job.header ?? "I CREATED\nMY OWN SKYDIVE")
         .replacingOccurrences(of: "\\n", with: "\n")
-    parent.addSublayer(textLayer(header, size: 88, color: INK, frame: CGRect(
-        x: 40, y: layerY(HEADER_Y_TOP + 82, 208), width: CANVAS_W - 80, height: 208)))
-    // Footer band + lime edge + footer text.
+    // Kinetic: each header line staggers in (word-stagger feel, line-safe
+    // for complete-sentence headers); other presets animate as one block.
+    let lines = header.split(separator: "\n").map(String.init)
+    let lineH = fmt.headerH * 0.62 / CGFloat(max(1, lines.count))
+    for (i, line) in lines.enumerated() {
+        let yTop = fmt.headerY + fmt.headerH * 0.3 + CGFloat(i) * lineH
+        let l = textLayer(line, size: fmt.headerFont, color: INK,
+            frame: CGRect(x: 40, y: layerY(fmt, yTop, lineH),
+                          width: fmt.w - 80, height: lineH),
+            font: fontName(job, bold: true))
+        parent.addSublayer(l)
+        motionAnim(l, preset: preset, delay: 0.15 + Double(i) * 0.14)
+    }
     let foot = CALayer()
-    foot.frame = CGRect(x: 0, y: layerY(FOOTER_Y_TOP, CANVAS_H - FOOTER_Y_TOP),
-                        width: CANVAS_W, height: CANVAS_H - FOOTER_Y_TOP)
+    foot.frame = CGRect(x: 0, y: layerY(fmt, fmt.footerY, fmt.h - fmt.footerY),
+                        width: fmt.w, height: fmt.h - fmt.footerY)
     foot.backgroundColor = INK.cgColor
     parent.addSublayer(foot)
     let edge = CALayer()
-    edge.frame = CGRect(x: 0, y: layerY(FOOTER_Y_TOP, CANVAS_H - FOOTER_Y_TOP),
-                        width: 18, height: CANVAS_H - FOOTER_Y_TOP)
+    edge.frame = CGRect(x: 0, y: layerY(fmt, fmt.footerY, fmt.h - fmt.footerY),
+                        width: 18, height: fmt.h - fmt.footerY)
     edge.backgroundColor = LIME.cgColor
     parent.addSublayer(edge)
-    parent.addSublayer(textLayer(job.footer ?? "HYPE X-RAY  —  PROOF, NOT HYPE",
-                                 size: 36, color: WHITE, frame: CGRect(
-        x: 40, y: layerY(FOOTER_Y_TOP + 30, 48), width: CANVAS_W - 80, height: 48)))
-    // Burned captions: ink text on lime box, bottom-centred, 300px above
-    // the bottom edge (clear of footer), timed per cue.
+    motionAnim(edge, preset: "wipe", delay: 0.3)
+    let footText = textLayer(job.footer ?? "HYPE X-RAY  —  PROOF, NOT HYPE",
+        size: fmt.captionFont * 0.68, color: WHITE,
+        frame: CGRect(x: 40, y: layerY(fmt, fmt.footerY + 24, fmt.captionFont),
+                      width: fmt.w - 80, height: fmt.captionFont),
+        font: fontName(job, bold: true))
+    parent.addSublayer(footText); motionAnim(footText, preset: "fade", delay: 0.35)
+    // Burned captions: ink on lime, clear of footer + platform UI zones.
     for cue in cues {
         let lines = max(1, cue.text.split(separator: "\n").count)
-        let h: CGFloat = CGFloat(lines) * 68 + 28
-        let l = textLayer(cue.text, size: 54, color: INK, frame: CGRect(
-            x: 80, y: 300, width: CANVAS_W - 160, height: h))
+        let h: CGFloat = CGFloat(lines) * (fmt.captionFont * 1.26) + 28
+        let l = textLayer(cue.text, size: fmt.captionFont, color: INK, frame: CGRect(
+            x: 80, y: fmt.captionBottom, width: fmt.w - 160, height: h),
+            font: fontName(job, bold: true))
         l.backgroundColor = LIME.cgColor
         l.cornerRadius = 14
         l.beginTime = AVCoreAnimationBeginTimeAtZero + cue.start
         l.duration = max(0.1, cue.end - cue.start)
         l.fillMode = .removed
         parent.addSublayer(l)
+        // Caption entrance: spring-pop (CapCut karaoke-pop feel) timed to cue.
+        if preset != "none" {
+            let a = CASpringAnimation(keyPath: "transform.scale")
+            a.fromValue = 0.9; a.toValue = 1; a.damping = 13; a.stiffness = 260
+            a.mass = 1; a.duration = min(a.settlingDuration, max(0.1, cue.end - cue.start))
+            a.beginTime = AVCoreAnimationBeginTimeAtZero + cue.start
+            a.fillMode = .backwards; a.isRemovedOnCompletion = false
+            l.add(a, forKey: "fc-caption-pop")
+        }
     }
     return parent
 }
@@ -320,6 +453,18 @@ func render(job: Job) -> RenderResult? {
     let work = outURL.deletingLastPathComponent().appendingPathComponent(".forgecut-work")
     try? fm.createDirectory(at: work, withIntermediateDirectories: true)
 
+    let fmt = formatPreset(job.format)
+    // Voice-clone / avatar hooks: consent + disclosure are mandatory.
+    // ForgeCut generates neither in-app; cloned voice arrives as the
+    // voiceover file, avatar as an input clip, both labelled.
+    if let vc = job.voiceClone, vc.consent != true {
+        logLine("voiceClone refused: consent must be true (recorded consent of the voice owner)")
+        return nil
+    }
+    if let av = job.avatar, av.consent != true {
+        logLine("avatar refused: consent must be true (recorded consent of the person)")
+        return nil
+    }
     var cues: [Cue] = []
     if let srt = job.srt { cues = parseSRT(expand(srt)) }
     let warnings = captionWarnings(cues)
@@ -369,13 +514,26 @@ func render(job: Job) -> RenderResult? {
     }
     let totalDur = CMTimeGetSeconds(cursor)
     let vc1 = AVMutableVideoComposition()
-    vc1.renderSize = CGSize(width: CANVAS_W, height: CANVAS_H)
+    vc1.renderSize = CGSize(width: fmt.w, height: fmt.h)
     vc1.frameDuration = CMTime(value: 1, timescale: 30)
     let inst1 = AVMutableVideoCompositionInstruction()
     inst1.backgroundColor = INK.cgColor
     inst1.timeRange = CMTimeRange(start: .zero, duration: cursor)
     let li1 = AVMutableVideoCompositionLayerInstruction(assetTrack: vTrack)
-    if let fvt = firstVideoTrack { li1.setTransform(stageTransform(track: fvt), at: .zero) }
+    if let fvt = firstVideoTrack {
+        let base = stageTransform(track: fvt, fmt: fmt)
+        li1.setTransform(base, at: .zero)
+        // Theatre-style camera push-in (reel-engine camera track, native).
+        if let zoom = job.cameraZoom, zoom > 1.0, zoom <= 1.6 {
+            let cx = fmt.w / 2, cy = fmt.stageY + fmt.stageH / 2
+            let pushed = base
+                .concatenating(CGAffineTransform(translationX: -cx, y: -cy))
+                .concatenating(CGAffineTransform(scaleX: CGFloat(zoom), y: CGFloat(zoom)))
+                .concatenating(CGAffineTransform(translationX: cx, y: cy))
+            li1.setTransformRamp(fromStart: base, toEnd: pushed,
+                                 timeRange: CMTimeRange(start: .zero, duration: cursor))
+        }
+    }
     inst1.layerInstructions = [li1]
     vc1.instructions = [inst1]
     let pass1 = work.appendingPathComponent("pass1.mp4")
@@ -393,8 +551,8 @@ func render(job: Job) -> RenderResult? {
             for b in blurs where t >= b.start && t <= b.end {
                 // Canvas coords are top-left origin; CIImage is bottom-left.
                 let x = b.x ?? 0, yTop = b.y ?? 0
-                let w = b.w ?? Double(CANVAS_W), h = b.h ?? Double(CANVAS_H)
-                let rect = CGRect(x: x, y: Double(CANVAS_H) - yTop - h, width: w, height: h)
+                let w = b.w ?? Double(fmt.w), h = b.h ?? Double(fmt.h)
+                let rect = CGRect(x: x, y: Double(fmt.h) - yTop - h, width: w, height: h)
                 let cropped = img.cropped(to: rect)
                     .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 28])
                     .cropped(to: rect)
@@ -402,7 +560,7 @@ func render(job: Job) -> RenderResult? {
             }
             request.finish(with: img, context: nil)
         })
-        vc2.renderSize = CGSize(width: CANVAS_W, height: CANVAS_H)
+        vc2.renderSize = CGSize(width: fmt.w, height: fmt.h)
         vc2.frameDuration = CMTime(value: 1, timescale: 30)
         let pass2 = work.appendingPathComponent("pass2.mp4")
         logLine("pass 2/3 privacy blur (\(blurs.count) segment(s))")
@@ -461,7 +619,7 @@ func render(job: Job) -> RenderResult? {
         }
     }
     let vc3 = AVMutableVideoComposition()
-    vc3.renderSize = CGSize(width: CANVAS_W, height: CANVAS_H)
+    vc3.renderSize = CGSize(width: fmt.w, height: fmt.h)
     vc3.frameDuration = CMTime(value: 1, timescale: 30)
     let inst3 = AVMutableVideoCompositionInstruction()
     inst3.backgroundColor = INK.cgColor
@@ -469,12 +627,12 @@ func render(job: Job) -> RenderResult? {
     inst3.layerInstructions = [AVMutableVideoCompositionLayerInstruction(assetTrack: v3)]
     vc3.instructions = [inst3]
     let videoLayer = CALayer()
-    videoLayer.frame = CGRect(x: 0, y: 0, width: CANVAS_W, height: CANVAS_H)
+    videoLayer.frame = CGRect(x: 0, y: 0, width: fmt.w, height: fmt.h)
     // AVVideoCompositionCoreAnimationTool(postProcessingAsVideoLayer:in:)
     // requires the video layer inside the animation layer tree. Insert it
     // directly above overlayLayer's ink background (sublayer 0) and below
     // header/captions/footer, so the stage shows and overlays sit on top.
-    let overlay = overlayLayer(job: job, cues: cues)
+    let overlay = overlayLayer(job: job, cues: cues, fmt: fmt)
     overlay.insertSublayer(videoLayer, at: 1)
     vc3.animationTool = AVVideoCompositionCoreAnimationTool(
         postProcessingAsVideoLayer: videoLayer, in: overlay)
@@ -489,7 +647,7 @@ func render(job: Job) -> RenderResult? {
     let outDur = CMTimeGetSeconds(outAsset.duration)
     let gen = AVAssetImageGenerator(asset: outAsset)
     gen.appliesPreferredTrackTransform = true
-    gen.maximumSize = CGSize(width: CANVAS_W, height: CANVAS_H)
+    gen.maximumSize = CGSize(width: fmt.w, height: fmt.h)
     func frameJPEG(at t: Double, to url: URL) -> Bool {
         let time = CMTime(seconds: min(max(t, 0), max(outDur - 0.1, 0)),
                           preferredTimescale: 600)
@@ -515,7 +673,7 @@ func render(job: Job) -> RenderResult? {
     }
     // Contact sheet 3 cols.
     let cols = 3, rows = (n + cols - 1) / cols
-    let tileW: CGFloat = 360, tileH: CGFloat = 640, pad: CGFloat = 8
+    let tileW: CGFloat = 360, tileH: CGFloat = 360 * fmt.h / fmt.w, pad: CGFloat = 8
     let sheetSize = NSSize(width: CGFloat(cols) * tileW + CGFloat(cols + 1) * pad,
                            height: CGFloat(rows) * tileH + CGFloat(rows + 1) * pad)
     let sheet = NSImage(size: sheetSize)
@@ -539,6 +697,14 @@ func render(job: Job) -> RenderResult? {
                         "I built my own AI operator for my Mac — and made it fix itself.",
                         "Proof, not hype. Full build shown on screen, nothing staged."]
     captionLines += job.captionLine ?? []
+    if let vc = job.voiceClone {
+        captionLines += ["", vc.disclosure
+            ?? "AI voice disclosure: narration uses a cloned voice with the voice owner's consent. AI label ON."]
+    }
+    if let av = job.avatar {
+        captionLines += ["", av.disclosure
+            ?? "AI avatar disclosure: presenter is an AI avatar with the person's consent. AI label ON."]
+    }
     captionLines += ["", "AI-assisted edit. AI label ON.", "",
                      "#HypeXRay #BuildInPublic #AI #Mac #Automation"]
     try? (captionLines.joined(separator: "\n") + "\n")
@@ -565,9 +731,17 @@ func render(job: Job) -> RenderResult? {
         "has_audio": probe["has_audio"] ?? false,
         "template": ["name": "black", "background": "#0B0B0C",
                      "text": "#FFFFFF", "lime": "#C6F135"],
+        "format": fmt.name, "motion": job.motion ?? "kinetic",
+        "font": job.font ?? "archivo",
+        "camera_zoom": job.cameraZoom ?? 1.0,
+        "engines_requested": job.engines ?? [],
+        "voice_clone": job.voiceClone.map { ["provider": $0.provider ?? "hook",
+            "consent": $0.consent ?? false, "disclosure": "caption.txt"] } as Any? ?? NSNull(),
+        "avatar": job.avatar.map { ["provider": $0.provider ?? "hook",
+            "consent": $0.consent ?? false, "disclosure": "caption.txt"] } as Any? ?? NSNull(),
         "header": ["text": job.header ?? "I CREATED\nMY OWN SKYDIVE",
-                   "band_top_y": Int(HEADER_Y_TOP), "band_height": Int(HEADER_H)],
-        "stage": ["y": Int(STAGE_Y_TOP), "h": Int(STAGE_H)],
+                   "band_top_y": Int(fmt.headerY), "band_height": Int(fmt.headerH)],
+        "stage": ["y": Int(fmt.stageY), "h": Int(fmt.stageH)],
         "blur_segments": blurs.count,
         "voiceover": job.voiceover.map { ["path": $0.path, "mode": voMode] } as Any? ?? NSNull(),
         "level_gain_applied": (gainApplied * 1000).rounded() / 1000,
@@ -579,14 +753,43 @@ func render(job: Job) -> RenderResult? {
         "bytes": probe["bytes"] ?? 0,
         "sha256": sha256Hex(outURL),
         "checks": [
-            "1080x1920": (probe["width"] as? Int) == 1080 && (probe["height"] as? Int) == 1920,
-            "header_y_gte_300": HEADER_Y_TOP >= 300,
+            "canvas_matches_format": (probe["width"] as? Int) == Int(fmt.w)
+                && (probe["height"] as? Int) == Int(fmt.h),
+            "header_y_gte_300": fmt.name == "reel" || fmt.name == "shorts"
+                ? fmt.headerY >= 300 : fmt.headerY >= 40,
             "duration_positive": outDur > 0,
             "cover_exists": fm.fileExists(atPath: coverURL.path),
             "contact_sheet_exists": fm.fileExists(
                 atPath: qaDir.appendingPathComponent("contact-sheet.jpg").path),
         ],
     ]
+    // Reel-engine hook manifest: honest per-engine status on this Mac.
+    // Native now: camera (zoom ramp), motion, captions. Sidecar hooks
+    // (engines/forgecut_engines.py in workspace): physics, bloom, dof,
+    // synth, describe, world. External tools only if already installed.
+    let fmgr = FileManager.default
+    func toolPresent(_ names: [String]) -> Bool {
+        names.contains { fmgr.isExecutableFile(atPath: $0) }
+    }
+    let engineStatus: [String: String] = [
+        "camera": "native (cameraZoom ramp)",
+        "motion": "native (CALayer presets)",
+        "physics": "sidecar hook (engines/forgecut_engines.py)",
+        "bloom": "sidecar hook; native CIBloom is next patch",
+        "dof": "sidecar hook",
+        "synth": "sidecar hook (procedural WAV -> voiceover/music file)",
+        "describe": "sidecar hook + on-device Speech transcript",
+        "world": "draft hook only, AI label ON, no local generative claim",
+        "hyperframes": toolPresent(["/opt/homebrew/bin/hyperframes",
+            "/usr/local/bin/hyperframes"]) ? "installed" : "not installed (optional)",
+        "ffmpeg": toolPresent(["/opt/homebrew/bin/ffmpeg",
+            "/usr/local/bin/ffmpeg"]) ? "installed (optional sidecar)" : "not installed (not required)",
+        "blender": toolPresent(["/Applications/Blender.app/Contents/MacOS/Blender"])
+            ? "installed (scene script hook)" : "not installed (optional)",
+    ]
+    try? jsonString(["requested": job.engines ?? [], "status": engineStatus])
+        .write(to: outDir.appendingPathComponent("engines-manifest.json"),
+               atomically: true, encoding: .utf8)
     try? jsonString(report).write(to: outDir.appendingPathComponent("qa-report.json"),
                                   atomically: true, encoding: .utf8)
     try? fm.removeItem(at: work)
@@ -790,10 +993,35 @@ func selftest() -> Int32 {
                   blurSegments: [BlurSpec(start: 1, end: 2, x: 0, y: 640, w: 1080, h: 680)],
                   voiceover: VoiceoverSpec(path: vo.path, mode: "replace",
                                            volume: 1, originalVolume: nil),
-                  coverTime: 0.5, qaCount: 6, transcript: false, captionLine: nil)
+                  coverTime: 0.5, qaCount: 6, transcript: false, captionLine: nil,
+                  format: "reel", motion: "kinetic", font: "archivo",
+                  cameraZoom: nil, engines: nil, voiceClone: nil, avatar: nil)
     guard let result = render(job: job) else { logLine("SELFTEST FAIL render"); return 1 }
     let checks = result.report["checks"] as? [String: Bool] ?? [:]
-    let ok = checks.values.allSatisfy { $0 } && (result.report["has_audio"] as? Bool) == true
+    var ok = checks.values.allSatisfy { $0 } && (result.report["has_audio"] as? Bool) == true
+    // Build6: YouTube 16:9 + kinetic motion + camera zoom + consented
+    // voice-clone/avatar disclosure hooks; unconsented clone must refuse.
+    var yt = job
+    yt.output = dir.appendingPathComponent("out-youtube/selftest-yt.mp4").path
+    yt.format = "youtube"; yt.motion = "kinetic"; yt.font = "archivo"
+    yt.cameraZoom = 1.10; yt.engines = ["camera", "physics", "bloom", "synth"]
+    yt.blurSegments = []
+    yt.voiceClone = VoiceCloneSpec(provider: "hook", consent: true,
+                                   disclosure: nil)
+    yt.avatar = AvatarSpec(provider: "hook", consent: true, disclosure: nil)
+    if let ytResult = render(job: yt) {
+        let ytChecks = ytResult.report["checks"] as? [String: Bool] ?? [:]
+        ok = ok && ytChecks.values.allSatisfy { $0 }
+            && (ytResult.report["width"] as? Int) == 1920
+            && (ytResult.report["height"] as? Int) == 1080
+        logLine("SELFTEST youtube 1920x1080 checks \(ytChecks)")
+    } else { ok = false; logLine("SELFTEST FAIL youtube render") }
+    var bad = yt
+    bad.output = dir.appendingPathComponent("out-bad/selftest-bad.mp4").path
+    bad.voiceClone = VoiceCloneSpec(provider: "hook", consent: false,
+                                    disclosure: nil)
+    if render(job: bad) != nil { ok = false; logLine("SELFTEST FAIL unconsented voiceClone not refused") }
+    else { logLine("SELFTEST unconsented voiceClone refused OK") }
     logLine(jsonString(result.report))
     logLine(ok ? "SELFTEST PASS" : "SELFTEST FAIL checks \(checks)")
     return ok ? 0 : 1
@@ -1238,10 +1466,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate,
         let exportTitle = label("EXPORT", size: 11, bold: true, colour: LIME)
         right.addSubview(exportTitle)
         formatPopup = NSPopUpButton()
-        formatPopup.addItems(withTitles: ["Reel 1080×1920 (9:16)"])
+        formatPopup.addItems(withTitles: ["Reel 1080×1920 (9:16)", "Shorts 1080×1920 (9:16)", "YouTube 1920×1080 (16:9)", "Square 1080×1080 (1:1)", "Portrait 1080×1350 (4:5)"])
         formatPopup.translatesAutoresizingMaskIntoConstraints = false
         right.addSubview(formatPopup)
-        let renderBtn = button("Render 1080×1920", #selector(renderClicked), lime: true)
+        let renderBtn = button("Render", #selector(renderClicked), lime: true)
         right.addSubview(renderBtn)
         let openBtn = button("Open output folder", #selector(openOutput))
         right.addSubview(openBtn)
@@ -1578,8 +1806,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate,
             voiceover: voPath.isEmpty ? nil : VoiceoverSpec(
                 path: voPath, mode: voModePopup.titleOfSelectedItem,
                 volume: 1, originalVolume: 0.25),
-            coverTime: 1, qaCount: 6, transcript: true, captionLine: nil)
-        log("exporting \(clips.count) clip(s) 1080×1920 …")
+            coverTime: 1, qaCount: 6, transcript: true, captionLine: nil,
+            format: ["reel", "shorts", "youtube", "square", "portrait45"]
+                [min(4, max(0, formatPopup.indexOfSelectedItem))],
+            motion: "kinetic", font: "archivo", cameraZoom: nil,
+            engines: ["camera", "motion"], voiceClone: nil, avatar: nil)
+        log("exporting \(clips.count) clip(s) \(formatPopup.titleOfSelectedItem ?? "Reel") …")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             if let result = render(job: job) {
                 self?.log("DONE: \(result.output.path)")
@@ -1614,7 +1846,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate,
             + "multi-track Timeline, Audio Meters) with CapCut-style tools. "
             + "Local files only, black ink/lime template, header y=300, "
             + "complete-sentence captions, privacy blur, voiceover, "
-            + "cover + QA contact sheet, 1080×1920 export."
+            + "cover + QA contact sheet. Formats: Reel/Shorts 9:16, YouTube 16:9, Square 1:1, Portrait 4:5. Motion: kinetic/spring-pop/slide-up/fade/wipe."
         alert.runModal()
     }
 }
