@@ -300,7 +300,6 @@ func overlayLayer(job: Job, cues: [Cue]) -> CALayer {
         l.cornerRadius = 14
         l.beginTime = AVCoreAnimationBeginTimeAtZero + cue.start
         l.duration = max(0.1, cue.end - cue.start)
-        l.isRemovedOnCompletion = false
         l.fillMode = .removed
         parent.addSublayer(l)
     }
