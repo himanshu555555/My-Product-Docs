@@ -1,6 +1,7 @@
 #!/bin/bash
 # ForgeCut v1.0.3 (build 4) — ForgeAdda Mac video editor, native AVFoundation.
 set -e
+trap 'echo "::error::ForgeCut build failed at line $LINENO: $BASH_COMMAND"' ERR
 cd "$(dirname "$0")"
 APP="ForgeCut.app"
 rm -rf "$APP"
