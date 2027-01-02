@@ -7651,6 +7651,10 @@ extension AppDelegate {
         talkSilenceTimer?.invalidate(); talkSilenceTimer = nil
         talkGeneration += 1 // invalidate old task callbacks
         talkRequest?.endAudio(); talkTask?.cancel(); talkTask = nil; talkRequest = nil; talkPartial = ""
+        // Clear pre-roll so the finished utterance is never replayed
+        // into the next recognition session (duplicate command guard);
+        // only audio spoken during the restart gap is replayed.
+        talkPreRollLock.lock(); talkPreRoll.removeAll(); talkPreRollLock.unlock()
         if !text.isEmpty { executeTalkCommand(text) }
         if talkOn { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.startTalkRecognition() } }
     }
