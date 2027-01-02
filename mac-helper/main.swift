@@ -1,4 +1,4 @@
-// Glide v3.0.6 build64 TCC-stable signing + revive helper + closeTopmost, on v3.0.5 build63 restart+capture fix (detached relaunch helper, AX title overlap match), on v3.0.4 build62 layout fix (AX titles in inventory, separatab-first native applyLayout equal/threefourth/corner verified frames), on v3.0.3 build61 self-heal proof patch, on v3.0.2 build60 live-caption fix (2 Jan 00:10 IST: captions missing/clipped on Mac; caption marks were dropped while paused, a worker seq reset could mute captions until seq caught up, label measure clipped last word, caption window could fall behind; fix generic: captions always render, seq-reset recovery, measure safety margin, heartbeat re-front, caption state in glide frame), on v3.0.1 build59 doubleClick+soundRestore+checkUpdate+version-report, on v3.0.0 build58 gestures+self-update+layoutMode, on v2.9.9 build57 -- GENERIC INPUT batch (1 Jan 2027 21:27-21:52 IST live: brightness slider/media keys failed every generic route, Aria falsely claimed full; fix generic hold/drag/click + AX slider set-value fallback, NX_SYSDEFINED media-key delivery, sidebar discoverable kept, on-demand high-res ROI frame, visible mic meter in one box, shortcut-first skill, paste-atomic typing with silent re-focus retry and NO stopped-typing caption in normal operation; never claim a setting changed without fresh-frame proof). On v2.9.8 build56 -- SIDEBAR ALWAYS DISCOVERABLE (1 Jan 2027 20:53 IST live: tiny 56x36 pill invisible / hover did not expand. Fix: collapsed pill 148x44 solid GLIDE label + orb + END, larger proximity hover zone via global mouse monitor, click pill expands, Control+Option+G and Control+Space toggle expand never hide, auto-collapse only after 4s idle away, periodic never-invisible re-front, starts expanded then collapses after idle). On v2.9.7 build55 -- RECORDING DECOUPLED 60FPS NATIVE (1 Jan 2027 20:35 IST: assessed Glide-2027-01-01-201800.mp4 was 1280x720, 610 frames/153.5s = ~4fps, 568kbps; recording was fed from sendFrame/CG-fallback 0.25s timer, so audience saw lag. Fix: dedicated GlideRecordCapture ScreenCaptureKit stream, own aria.record-capture queue, minimumFrameInterval 1/60 native YouTube-showcase rate (30 only on CG fallback if hardware/SCK cannot), 1280px cap, direct CVPixelBuffer append to AVAssetWriter on aria.record, 60Hz duplicate-frame timer for static screens, own 30fps CG fallback timer; sendFrame/upload path never feeds recording). On v2.9.6 build54 FINAL -- TINY SIDEBAR PILL + COLOURED BUTTONS + ALWAYS-ON CAPTIONS/CURSOR (1 Jan 2027 20:22 IST: dock/bar too big, minimise like Wispr small sidebar, hover expands then auto-collapses; button font colours ON green OFF white recording red; captions instantaneous dynamic always present while Aria acts/speaks, complete English sentences, separate caption area not hidden behind buttons; cursor pointer always visible during actions; camera default YouTube size 320x180 bottom-right on load). On v2.9.5 build53 -- ONE UNIFIED BOX + BAR-DODGE HOLD + RESIZABLE CAMERA batch (20:18 IST: ONE box only, camera+mic+recording unified in the camera box, red glow border + red recording dot when recording, no separate mic/meter/REC boxes; voice-activated via Aria remote start screen recording / pull up camera / pull up mic, Aria clicks Allow permission buttons herself and does not wait for Himanshu, off-by-default privacy kept) (1 Jan 2027 20:14-20:17 IST live defects: the central Glide bar dodged down then returned before Aria clicked the Finder cross, because bar/cursor position was not tracked; camera PiP was fixed-size and could not be made bigger for a YouTube demo; installer zip lost execute bits). Fix: glide state (bar position/frame, dodged, dodge-hold remaining, cursor 0-1000, cam PiP preset/frame) in EVERY frame and ack, dodge holds until the synthetic click is verified (15s cap, never stuck), bar never returns while cursor is in the top zone, camera PiP drag-corner resizable with S/M/L/Full demo presets remembered across launches, packaging QA asserts execute bits inside the zip. Camera/microphone privacy defaults unchanged: OFF by default, never auto-start. On v2.9.4 build52 -- CAMERA + MICROPHONE batch (1 Jan 2027 20:02 IST: Himanshu wants camera ability and voice recording, mic+camera access in Glide). Privacy-first: camera and microphone OFF by default, never auto-start (not on launch, not on grant, not for snapshot), explicit CAM/MIC bar+menu toggles or remote camOn/micOn only, macOS permission asked once per explicit toggle with layman caption + Settings deep link on denial, visible CAM/MIC indicators in bar/menu/status/PiP/meter whenever on, draggable hideable camera PiP preview, mic level meter, screen recording composites camera PiP and adds mic AAC track when mic was on at record start, separate voice-note m4a in Movies/Glide Recordings with transcript sidecar hook (on-device Speech only if already authorised, never prompts), camera snapshot JPEG only while CAM is on. On v2.9.3 build51 -- LATENCY batch (1 Jan 2027 19:58 IST: frame rate 2-3fps, latency high, actions not live while Himanshu talks; overlapping Hype X-Ray over other YouTube caused wrong-window closes). Root cause measured in code: SCK 960px/30fps was gated by single-flight HTTP POST of base64 JSON per frame (upload RTT = frame interval), plus full-frame re-encode every tick and focused-window close guesses. Fix: frames+acks over the persistent WebSocket (HTTP fallback), adaptive 800/640/512px + quality by measured upload RTT, changed-region diff with unchanged-frame skip + ROI metadata, capture/encode/upload timing + frame age in every frame/ack/latest, CGWindowList z-order window inventory (id/app/title/frame/focused) in every frame and ack, closeWindow only by named AX identity (targetWindowTitle/targetWindowApp/targetWindowId) verified by that exact window id gone, never focused guess, macro chains stay local with trimmed waits. On v2.9.2 build50 (by Aria) -- ONE batched build for the 1 Jan 2027 evening learnings (19:49 IST: the Glide top bar interferes with window top controls and Aria accidentally clicks Glide END, so the bar and REC pill auto-dodge away before top-of-window work and synthetic clicks can never land on Glide itself; multiple windows must not open, reuse the single work window and single talking window; split screen Aria right 25 percent and work left 75 percent; close the Finder window reliably by shortcut and verify it is gone; call-visible-first, the entire Muse tab is a small right sidebar showing the call card and work happens in a separate left window that never covers it; batch learnings into one build, not a build per iteration). On v2.9.1 build49 -- controlled screen recording (1 Jan 2027 12:58 IST: screen recording should be in a controlled manner like a button, not every session needs recordings; recording is OFF by default on launch and never auto-starts, it starts only from the floating REC pill button, the menu-bar Start Recording item, Control+Option+R, or remote recordStart, and the session-start caption says recording is off and how to start it). On v2.9.0 build48 -- native screen recording (1 Jan 2027 12:20 IST: Screen Recording built in; controlled recording from the existing capture path into H.264 MP4 in Movies/Glide Recordings, Pause pauses recording, END/STOP/quit finalise first, always-visible REC indicator that never covers the talking window, finished sessions queue for chunked Cloudflare R2 upload through the worker with size and SHA-256 verification, local file kept, worker deploy and R2 bucket need Himanshu approval so until then recordings save locally and stay queued). On v2.8.3 build47 (by Aria) -- talking-window auto-adjust side window (31 Dec 18:43-18:58 IST: make this a side window, move the talking window to the side where work is not happening, the screen was interfering with the working and not auto adjusting in the layout; before work actions the talking window auto-adjusts to a small side window on the non-work side whenever it overlaps the work area or sits on the work side, and it is never closed, navigated or covered). On v2.8.2 build46 -- talking-window strict no (31 Dec 18:37-18:38 IST: opening work crashed into the talking window and closed or replaced it, a strict no; a talking window is protected at any size, work never reuses, navigates, covers or closes it, new work opens in a genuinely new separate window with Cmd+N first, verify both windows visible after every open). On v2.8.1 build45 -- compile fix (31 Dec 18:32 IST install failed on his Mac with an invalid escape sequence in the shortcut-token allowed set, a plain bracket needs no escape in a Swift string, QA now scans every string literal for invalid escape sequences so this class can never ship again). On v2.8 build44 -- complete English captions (31 Dec 18:28 IST: captions were not complete, keep captions in English as complete proper sentences with full wording, wrap long sentences fully on multiple lines with no truncation or ellipsis, caption window sizes to fit the whole sentence and stays until the next sentence). On v2.7 build43 (by Aria) -- call volume + Mac shortcuts (31 Dec 18:22-18:26 IST: on a call media volume optimal/low so Aria hears commands and her voice stays above video, mute only named video, volume shortcuts first-class M mute K play-pause Up/Down volume; Mac shortcut toggle skill app Cmd+Tab window Cmd+backtick tab Ctrl+Tab close Cmd+W Cmd+Shift+W Cmd+Q hide Cmd+H minimize Cmd+M Spotlight Cmd+Space Mission Control Ctrl+Up spaces Ctrl+Left/Right, shortcut first click last, talking window protected never closed by close-all). On v2.6 build42 instant window/tab switch (31 Dec 18:17 IST: shifting/opening windows/tabs too slow): AX raise by title frontmost/Chrome/Muse first + exact-match early exit + AX timeout, no menu hunting; shortcut-first close Cmd+Shift+W window / Cmd+W tab / Cmd+Q app; Cmd+` next window, Ctrl+Tab next tab; key encoding fixed so cmd+backtick never leaks literal {CMD+BACKTICK} into chat fields (unknown shortcut-like tokens dropped, never typed). On v2.5 universal learnings (31 Dec kitchen test, ANY app): shortcuts first clicks last; allow/don't save/close act instantly on exact dialog button centre; missed labelled click re-locates, never repeats guessed coords; reuse window/tab via Window-menu AX raise + context, never duplicate; talking window wherever open (Muse app or Chrome) found exactly, visible separate auto-corner, never assume app; best existing asset/template online before crude build; view words = human perspective; moderate adjustments, verify visibly. On v2.4.1 compile fix + fastest. Native Mac helper (₹0, no dependencies)
+// Glide v3.0.7 build65 fullscreen-exit-first layout (2 Jan 01:52 IST: fullscreen Chrome blocked split/talking window; exit fullscreen verified before prune/separatab/tiling), on v3.0.6 build64 TCC-stable signing + revive helper + closeTopmost, on v3.0.5 build63 restart+capture fix (detached relaunch helper, AX title overlap match), on v3.0.4 build62 layout fix (AX titles in inventory, separatab-first native applyLayout equal/threefourth/corner verified frames), on v3.0.3 build61 self-heal proof patch, on v3.0.2 build60 live-caption fix (2 Jan 00:10 IST: captions missing/clipped on Mac; caption marks were dropped while paused, a worker seq reset could mute captions until seq caught up, label measure clipped last word, caption window could fall behind; fix generic: captions always render, seq-reset recovery, measure safety margin, heartbeat re-front, caption state in glide frame), on v3.0.1 build59 doubleClick+soundRestore+checkUpdate+version-report, on v3.0.0 build58 gestures+self-update+layoutMode, on v2.9.9 build57 -- GENERIC INPUT batch (1 Jan 2027 21:27-21:52 IST live: brightness slider/media keys failed every generic route, Aria falsely claimed full; fix generic hold/drag/click + AX slider set-value fallback, NX_SYSDEFINED media-key delivery, sidebar discoverable kept, on-demand high-res ROI frame, visible mic meter in one box, shortcut-first skill, paste-atomic typing with silent re-focus retry and NO stopped-typing caption in normal operation; never claim a setting changed without fresh-frame proof). On v2.9.8 build56 -- SIDEBAR ALWAYS DISCOVERABLE (1 Jan 2027 20:53 IST live: tiny 56x36 pill invisible / hover did not expand. Fix: collapsed pill 148x44 solid GLIDE label + orb + END, larger proximity hover zone via global mouse monitor, click pill expands, Control+Option+G and Control+Space toggle expand never hide, auto-collapse only after 4s idle away, periodic never-invisible re-front, starts expanded then collapses after idle). On v2.9.7 build55 -- RECORDING DECOUPLED 60FPS NATIVE (1 Jan 2027 20:35 IST: assessed Glide-2027-01-01-201800.mp4 was 1280x720, 610 frames/153.5s = ~4fps, 568kbps; recording was fed from sendFrame/CG-fallback 0.25s timer, so audience saw lag. Fix: dedicated GlideRecordCapture ScreenCaptureKit stream, own aria.record-capture queue, minimumFrameInterval 1/60 native YouTube-showcase rate (30 only on CG fallback if hardware/SCK cannot), 1280px cap, direct CVPixelBuffer append to AVAssetWriter on aria.record, 60Hz duplicate-frame timer for static screens, own 30fps CG fallback timer; sendFrame/upload path never feeds recording). On v2.9.6 build54 FINAL -- TINY SIDEBAR PILL + COLOURED BUTTONS + ALWAYS-ON CAPTIONS/CURSOR (1 Jan 2027 20:22 IST: dock/bar too big, minimise like Wispr small sidebar, hover expands then auto-collapses; button font colours ON green OFF white recording red; captions instantaneous dynamic always present while Aria acts/speaks, complete English sentences, separate caption area not hidden behind buttons; cursor pointer always visible during actions; camera default YouTube size 320x180 bottom-right on load). On v2.9.5 build53 -- ONE UNIFIED BOX + BAR-DODGE HOLD + RESIZABLE CAMERA batch (20:18 IST: ONE box only, camera+mic+recording unified in the camera box, red glow border + red recording dot when recording, no separate mic/meter/REC boxes; voice-activated via Aria remote start screen recording / pull up camera / pull up mic, Aria clicks Allow permission buttons herself and does not wait for Himanshu, off-by-default privacy kept) (1 Jan 2027 20:14-20:17 IST live defects: the central Glide bar dodged down then returned before Aria clicked the Finder cross, because bar/cursor position was not tracked; camera PiP was fixed-size and could not be made bigger for a YouTube demo; installer zip lost execute bits). Fix: glide state (bar position/frame, dodged, dodge-hold remaining, cursor 0-1000, cam PiP preset/frame) in EVERY frame and ack, dodge holds until the synthetic click is verified (15s cap, never stuck), bar never returns while cursor is in the top zone, camera PiP drag-corner resizable with S/M/L/Full demo presets remembered across launches, packaging QA asserts execute bits inside the zip. Camera/microphone privacy defaults unchanged: OFF by default, never auto-start. On v2.9.4 build52 -- CAMERA + MICROPHONE batch (1 Jan 2027 20:02 IST: Himanshu wants camera ability and voice recording, mic+camera access in Glide). Privacy-first: camera and microphone OFF by default, never auto-start (not on launch, not on grant, not for snapshot), explicit CAM/MIC bar+menu toggles or remote camOn/micOn only, macOS permission asked once per explicit toggle with layman caption + Settings deep link on denial, visible CAM/MIC indicators in bar/menu/status/PiP/meter whenever on, draggable hideable camera PiP preview, mic level meter, screen recording composites camera PiP and adds mic AAC track when mic was on at record start, separate voice-note m4a in Movies/Glide Recordings with transcript sidecar hook (on-device Speech only if already authorised, never prompts), camera snapshot JPEG only while CAM is on. On v2.9.3 build51 -- LATENCY batch (1 Jan 2027 19:58 IST: frame rate 2-3fps, latency high, actions not live while Himanshu talks; overlapping Hype X-Ray over other YouTube caused wrong-window closes). Root cause measured in code: SCK 960px/30fps was gated by single-flight HTTP POST of base64 JSON per frame (upload RTT = frame interval), plus full-frame re-encode every tick and focused-window close guesses. Fix: frames+acks over the persistent WebSocket (HTTP fallback), adaptive 800/640/512px + quality by measured upload RTT, changed-region diff with unchanged-frame skip + ROI metadata, capture/encode/upload timing + frame age in every frame/ack/latest, CGWindowList z-order window inventory (id/app/title/frame/focused) in every frame and ack, closeWindow only by named AX identity (targetWindowTitle/targetWindowApp/targetWindowId) verified by that exact window id gone, never focused guess, macro chains stay local with trimmed waits. On v2.9.2 build50 (by Aria) -- ONE batched build for the 1 Jan 2027 evening learnings (19:49 IST: the Glide top bar interferes with window top controls and Aria accidentally clicks Glide END, so the bar and REC pill auto-dodge away before top-of-window work and synthetic clicks can never land on Glide itself; multiple windows must not open, reuse the single work window and single talking window; split screen Aria right 25 percent and work left 75 percent; close the Finder window reliably by shortcut and verify it is gone; call-visible-first, the entire Muse tab is a small right sidebar showing the call card and work happens in a separate left window that never covers it; batch learnings into one build, not a build per iteration). On v2.9.1 build49 -- controlled screen recording (1 Jan 2027 12:58 IST: screen recording should be in a controlled manner like a button, not every session needs recordings; recording is OFF by default on launch and never auto-starts, it starts only from the floating REC pill button, the menu-bar Start Recording item, Control+Option+R, or remote recordStart, and the session-start caption says recording is off and how to start it). On v2.9.0 build48 -- native screen recording (1 Jan 2027 12:20 IST: Screen Recording built in; controlled recording from the existing capture path into H.264 MP4 in Movies/Glide Recordings, Pause pauses recording, END/STOP/quit finalise first, always-visible REC indicator that never covers the talking window, finished sessions queue for chunked Cloudflare R2 upload through the worker with size and SHA-256 verification, local file kept, worker deploy and R2 bucket need Himanshu approval so until then recordings save locally and stay queued). On v2.8.3 build47 (by Aria) -- talking-window auto-adjust side window (31 Dec 18:43-18:58 IST: make this a side window, move the talking window to the side where work is not happening, the screen was interfering with the working and not auto adjusting in the layout; before work actions the talking window auto-adjusts to a small side window on the non-work side whenever it overlaps the work area or sits on the work side, and it is never closed, navigated or covered). On v2.8.2 build46 -- talking-window strict no (31 Dec 18:37-18:38 IST: opening work crashed into the talking window and closed or replaced it, a strict no; a talking window is protected at any size, work never reuses, navigates, covers or closes it, new work opens in a genuinely new separate window with Cmd+N first, verify both windows visible after every open). On v2.8.1 build45 -- compile fix (31 Dec 18:32 IST install failed on his Mac with an invalid escape sequence in the shortcut-token allowed set, a plain bracket needs no escape in a Swift string, QA now scans every string literal for invalid escape sequences so this class can never ship again). On v2.8 build44 -- complete English captions (31 Dec 18:28 IST: captions were not complete, keep captions in English as complete proper sentences with full wording, wrap long sentences fully on multiple lines with no truncation or ellipsis, caption window sizes to fit the whole sentence and stays until the next sentence). On v2.7 build43 (by Aria) -- call volume + Mac shortcuts (31 Dec 18:22-18:26 IST: on a call media volume optimal/low so Aria hears commands and her voice stays above video, mute only named video, volume shortcuts first-class M mute K play-pause Up/Down volume; Mac shortcut toggle skill app Cmd+Tab window Cmd+backtick tab Ctrl+Tab close Cmd+W Cmd+Shift+W Cmd+Q hide Cmd+H minimize Cmd+M Spotlight Cmd+Space Mission Control Ctrl+Up spaces Ctrl+Left/Right, shortcut first click last, talking window protected never closed by close-all). On v2.6 build42 instant window/tab switch (31 Dec 18:17 IST: shifting/opening windows/tabs too slow): AX raise by title frontmost/Chrome/Muse first + exact-match early exit + AX timeout, no menu hunting; shortcut-first close Cmd+Shift+W window / Cmd+W tab / Cmd+Q app; Cmd+` next window, Ctrl+Tab next tab; key encoding fixed so cmd+backtick never leaks literal {CMD+BACKTICK} into chat fields (unknown shortcut-like tokens dropped, never typed). On v2.5 universal learnings (31 Dec kitchen test, ANY app): shortcuts first clicks last; allow/don't save/close act instantly on exact dialog button centre; missed labelled click re-locates, never repeats guessed coords; reuse window/tab via Window-menu AX raise + context, never duplicate; talking window wherever open (Muse app or Chrome) found exactly, visible separate auto-corner, never assume app; best existing asset/template online before crude build; view words = human perspective; moderate adjustments, verify visibly. On v2.4.1 compile fix + fastest. Native Mac helper (₹0, no dependencies)
 // Brand: emerald glass orb + gold ring, dark frosted glass, SF Pro.
 // Aria identity kept; product name Glide (formerly Glide).
 // Skydive path (v9): this app captures the screen ITSELF — no browser tab.
@@ -44,6 +44,7 @@ struct Size2: Codable { var w: Double; var h: Double }
 struct Marks: Codable { var pointer: Point?; var highlight: Box?; var note: Note?; var caption: String?; var captionCentre: Bool?; var shape: String?; var moveCursor: Bool?; var click: Bool?; var typeText: String?; var capturePaused: Bool?; var requiresConfirm: Bool?; var openURL: String?; var openApp: String?; var seq: Int64?; var button: String?; var clickCount: Int?; var scrollX: Double?; var scrollY: Double?; var dragTo: Point?; var forceType: Bool?; var targetLabel: String?; var zoomFactor: Double?; var zoomAt: Point?; var action: String?; var at: String?; var actions: [Marks]?; var revealPath: String?; var schemeURL: String?; var expectApp: String?; var expectTitleContains: String?; var waitMs: Int?; var slowDrag: Bool?; var moveCallWindow: Point?; var callGrab: Point?; var windowMove: Point?; var windowResize: Size2?; var autoCorner: Point?; var clickHold: Int?; var paste: Bool? // v2.1 paste:true = clipboard Cmd+V burst (long code), never char-type
     var clearFirst: Bool? // v2.3 clear-first paste: Cmd+A Cmd+X before Cmd+V (Blender append bug)
     var reuseExisting: Bool? // v2.3 reuse existing tab/window, never duplicate tab
+    var allowNewWindow: Bool? // build65 reuse-only gate: true ONLY on Himanshu explicit new-window instruction (2 Jan 01:41 IST)
     var dialogButton: String? // v2.5 exact dialog button label (Allow/Don't Save/Close...)
     var reuseWindowTitle: String? // v2.5 Window-menu reuse: raise matching window, skip open
     var targetWindowTitle: String? // v2.9.3 closeWindow named identity, never focused guess
@@ -53,7 +54,7 @@ struct Marks: Codable { var pointer: Point?; var highlight: Box?; var note: Note
     // Photos->People click did) instead of Bool+pointer. Old
     // synthesized decoding threw on the type mismatch and the whole
     // mark -- caption included -- was silently dropped.
-    enum CodingKeys: String, CodingKey { case pointer, highlight, note, caption, captionCentre, shape, moveCursor, click, clickAt, typeText, capturePaused, requiresConfirm, openURL, openApp, seq, button, clickCount, scrollX, scrollY, dragTo, forceType, targetLabel, zoomFactor, zoomAt, action, at, actions, revealPath, schemeURL, expectApp, expectTitleContains, waitMs, slowDrag, moveCallWindow, callGrab, windowMove, windowResize, autoCorner, clickHold, paste, clearFirst, reuseExisting, dialogButton, reuseWindowTitle, targetWindowTitle, targetWindowApp, targetWindowId, sentAtMs, sliderValue, mediaKey, roi, layoutMode, layoutCorner, gestureName }
+    enum CodingKeys: String, CodingKey { case pointer, highlight, note, caption, captionCentre, shape, moveCursor, click, clickAt, typeText, capturePaused, requiresConfirm, openURL, openApp, seq, button, clickCount, scrollX, scrollY, dragTo, forceType, targetLabel, zoomFactor, zoomAt, action, at, actions, revealPath, schemeURL, expectApp, expectTitleContains, waitMs, slowDrag, moveCallWindow, callGrab, windowMove, windowResize, autoCorner, clickHold, paste, clearFirst, reuseExisting, allowNewWindow, dialogButton, reuseWindowTitle, targetWindowTitle, targetWindowApp, targetWindowId, sentAtMs, sliderValue, mediaKey, roi, layoutMode, layoutCorner, gestureName }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         pointer = try c.decodeIfPresent(Point.self, forKey: .pointer)
@@ -112,6 +113,7 @@ struct Marks: Codable { var pointer: Point?; var highlight: Box?; var note: Note
         paste = try c.decodeIfPresent(Bool.self, forKey: .paste)
         clearFirst = try c.decodeIfPresent(Bool.self, forKey: .clearFirst)
         reuseExisting = try c.decodeIfPresent(Bool.self, forKey: .reuseExisting)
+        allowNewWindow = try c.decodeIfPresent(Bool.self, forKey: .allowNewWindow)
         dialogButton = try c.decodeIfPresent(String.self, forKey: .dialogButton)
         reuseWindowTitle = try c.decodeIfPresent(String.self, forKey: .reuseWindowTitle)
         targetWindowTitle = try c.decodeIfPresent(String.self, forKey: .targetWindowTitle)
@@ -1794,7 +1796,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "dodgePendingClick": barDodgePendingClick,
             "cursor": ["x": Int(cursor.x / max(1, sf.width) * 1000),
                        "y": Int(cursor.y / max(1, sf.height) * 1000)],
-            "build": Self.glideBuild, "version": "3.0.6", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording,
+            "build": Self.glideBuild, "version": "3.0.7", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording,
             "camPipPreset": camPipPreset, "camPipHidden": camPipHidden,
             "captionVisible": captionWindow?.isVisible == true, "captionChars": lastCaptionText.count,
             "layoutMode": layoutMode, "layoutCorner": layoutCorner,
@@ -2375,7 +2377,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         screenRecordingGranted = CGPreflightScreenCaptureAccess()
         let ago = Int(Date().timeIntervalSince(lastFrameOKAt))
         menu.removeAllItems()
-        menu.addItem(NSMenuItem(title: "About Glide v3.0.6 (build 64)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
+        menu.addItem(NSMenuItem(title: "About Glide v3.0.7 (build 65)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
         menu.addItem(NSMenuItem(title: "Screen capture: \(ago < 5 ? "LIVE (the latest frame arrived \(ago) seconds ago)" : "OFF, so please turn Screen Recording on.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Screen Recording: \(screenRecordingGranted ? "ON" : "OFF, so please turn Glide on in Settings, Privacy and Security, Screen Recording, and then reopen the app.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "\(permissionPageName()): \(accessibilityTrusted ? "ON" : "OFF, so please allow Glide in Settings.")", action: nil, keyEquivalent: ""))
@@ -2698,7 +2700,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) { done() }
         }
     }
-    func openInBrowser(_ raw: String, reuseExisting: Bool = false) {
+    func openInBrowser(_ raw: String, reuseExisting: Bool = false, allowNewWindow: Bool = false) {
         guard let url = normalizedURL(raw) else {
             audit("openURL rejected: not a URL"); return
         }
@@ -2756,9 +2758,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                         }
                     }
                 }
-            } else {
-                audit("openURL -> new Chrome window (only call window exists): \(url.absoluteString.prefix(80))")
+            } else if allowNewWindow {
+                audit("openURL -> new Chrome window explicit-allowNewWindow (only call window exists): \(url.absoluteString.prefix(80))")
                 openNewChromeWindow(url: url)
+            } else {
+                // build65 reuse-only: never create a window to serve
+                // an open; refuse visibly instead of Cmd+N guess.
+                audit("openURL refused-no-work-window reuse-only (only call window exists): \(url.absoluteString.prefix(80))")
+                showCaption("I have not opened a new window because no existing work window is available to reuse.", at: nil, centre: true)
+                forceFreshFrame()
             }
             return
         }
@@ -4688,6 +4696,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         guard let chrome = chromeApp() else {
             audit("separateTab: Chrome not running"); completion("chrome-not-running"); return
         }
+        // build65: fullscreen talking window cannot tear a tab out.
+        if let talk = talkingWindowCandidate() {
+            _ = exitFullscreenIfNeeded(talk.win, label: "talk")
+        }
         // Raise the exact talking window first (never assume the
         // frontmost tab is Aria).
         if let talk = talkingWindowCandidate() { raiseAXWindow(talk.win) }
@@ -5658,10 +5670,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return detail
     }
     // openWork: reuse the existing single work window (blank tab
-    // navigates in place, real tab opens a new tab in the SAME
-    // window); Cmd+N / a new window only when no work window
-    // exists. The talking window is never reused or navigated.
-    func openWorkWindow(_ raw: String) -> String {
+    // navigates in place, repeated URL reuses its tab). build65
+    // reuse-only gate (2 Jan 01:41 IST): NO Cmd+N / new window
+    // unless allowNewWindow is explicitly true; with no work
+    // window, refuse visibly. Talking window never navigated.
+    func openWorkWindow(_ raw: String, allowNewWindow: Bool = false) -> String {
         let pruneDetail = pruneExtraChromeWindows()
         if let main = mainChromeWindow() {
             raiseAXWindow(main.win)
@@ -5675,13 +5688,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 audit("openWork reused-work-window-tab title='\(main.title.prefix(30))' \(pruneDetail)")
                 return "openWork reused-work-window-tab " + pruneDetail
             }
-            openInBrowser(raw, reuseExisting: true)
+            openInBrowser(raw, reuseExisting: true, allowNewWindow: allowNewWindow)
             audit("openWork reused-work-window title='\(main.title.prefix(40))' \(pruneDetail)")
             return "openWork reused-work-window " + pruneDetail
         }
+        guard allowNewWindow else {
+            audit("openWork refused-no-work-window reuse-only no Cmd+N \(pruneDetail)")
+            showCaption("I have not opened a new window because no existing work window is available to reuse.", at: nil, centre: true)
+            return "openWork refused-no-work-window reuse-only " + pruneDetail
+        }
         openNewChromeWindow(url: normalizedURL(raw))
-        audit("openWork created-single-work-window no work window existed \(pruneDetail)")
-        return "openWork created-single-work-window " + pruneDetail
+        audit("openWork created-single-work-window explicit-allowNewWindow \(pruneDetail)")
+        return "openWork created-single-work-window explicit-allowNewWindow " + pruneDetail
     }
     func splitWorkCandidate() -> (app: NSRunningApplication, win: AXUIElement, frame: CGRect, title: String)? {
         if let main = mainChromeWindow(), let chrome = chromeApp() {
@@ -5723,13 +5741,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         return (Int((f.minX - sf.minX) / sf.width * 1000), Int(f.minY / sf.height * 1000),
                 Int(f.width / sf.width * 1000), Int(f.height / sf.height * 1000))
     }
+
+    // build65 fullscreen-exit-first (2 Jan 2027 01:52 IST live defect:
+    // fullscreen Chrome blocked split screen and hid the talking
+    // window; Himanshu: exit fullscreen first, then split). Generic:
+    // AXFullScreen=false first, then Ctrl+Cmd+F, then Esc (HTML5
+    // fullscreen), polling AXFullScreen after each route and only
+    // reporting exited when read-back is false. Never claim success
+    // from sending the key alone.
+    @discardableResult
+    func exitFullscreenIfNeeded(_ win: AXUIElement, label: String) -> String {
+        guard axBool(win, "AXFullScreen") else { return "\(label)-fullscreen=false" }
+        func waitExited(_ tries: Int) -> Bool {
+            for _ in 0..<tries {
+                Thread.sleep(forTimeInterval: 0.12)
+                if !axBool(win, "AXFullScreen") { return true }
+            }
+            return !axBool(win, "AXFullScreen")
+        }
+        _ = AXUIElementSetAttributeValue(win, "AXFullScreen" as CFString, kCFBooleanFalse)
+        if waitExited(8) {
+            audit("exitFullscreen \(label) via AXFullScreen=false verified")
+            return "\(label)-fullscreen-exited-ax"
+        }
+        raiseAXWindow(win)
+        pressKeyWithFlags(3, [.maskControl, .maskCommand]) // Ctrl+Cmd+F
+        if waitExited(10) {
+            audit("exitFullscreen \(label) via Ctrl+Cmd+F verified")
+            return "\(label)-fullscreen-exited-shortcut"
+        }
+        raiseAXWindow(win)
+        pressKey(53) // Esc: HTML5/video fullscreen
+        if waitExited(6) {
+            audit("exitFullscreen \(label) via Esc verified")
+            return "\(label)-fullscreen-exited-esc"
+        }
+        audit("exitFullscreen \(label) FAILED still-fullscreen after ax+shortcut+esc")
+        return "\(label)-fullscreen-STILL-true"
+    }
+    // Exit fullscreen on every window that can block layout: talking,
+    // work, and any other Chrome window (a fullscreen Chrome window
+    // owns its Space and hides the talking window even when it is
+    // neither candidate). Deduped by AX identity.
+    func exitFullscreenForLayout() -> String {
+        var wins: [(String, AXUIElement)] = []
+        func add(_ label: String, _ win: AXUIElement?) {
+            guard let win = win else { return }
+            if wins.contains(where: { CFEqual($0.1, win) }) { return }
+            wins.append((label, win))
+        }
+        add("talk", talkingWindowCandidate()?.win)
+        add("work", splitWorkCandidate()?.win)
+        for (i, w) in chromeAXWindows().enumerated() { add("chrome\(i)", w.win) }
+        let details = wins.map { exitFullscreenIfNeeded($0.1, label: $0.0) }
+        return "fullscreen-first[" + details.joined(separator: ",") + "]"
+    }
     func applyLayout(mode rawMode: String, corner rawCorner: String, completion: @escaping (String) -> Void) {
         let mode = ["equal", "threefourth", "corner"].contains(rawMode) ? rawMode : "corner"
         let corner = rawCorner == "left-bottom" ? "left-bottom" : "right-top"
         layoutMode = mode; layoutCorner = corner
         UserDefaults.standard.set(mode, forKey: "glideLayoutMode")
         UserDefaults.standard.set(corner, forKey: "glideLayoutCorner")
-        let pruneDetail = pruneExtraChromeWindows()
+        // build65: fullscreen first -- a fullscreen window refuses AX
+        // tiling and hides the talking window on its own Space, so
+        // exit (verified) before prune/separatab/tiling.
+        let fsDetail = exitFullscreenForLayout()
+        let pruneDetail = pruneExtraChromeWindows() + " " + fsDetail
         let frames = layoutFrames(mode: mode, corner: corner)
         func tile(attempt: Int) {
             guard let talk = talkingWindowCandidate() else {
@@ -5754,14 +5831,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 }
                 return
             }
-            for (label, win) in [("work", work.win), ("talk", talk.win)] {
-                if axBool(win, "AXFullScreen") {
-                    raiseAXWindow(win)
-                    pressKeyWithFlags(3, [.maskControl, .maskCommand])
-                    audit("applyLayout exited fullscreen on \(label) before tiling")
-                    Thread.sleep(forTimeInterval: 0.55)
-                }
-            }
+            // Recheck at tiling time (separatab may have changed
+            // windows); verified exit, never key-sent-only.
+            _ = exitFullscreenIfNeeded(work.win, label: "work")
+            _ = exitFullscreenIfNeeded(talk.win, label: "talk")
             _ = windowMoveResize(move: frames.work.0, size: frames.work.1, window: work.win)
             _ = windowMoveResize(move: frames.talk.0, size: frames.talk.1, window: talk.win)
             // Chrome may clamp first resize; one repair pass.
@@ -5832,7 +5905,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // Creates exactly one work window only if none exists; never
     // opens a duplicate Muse window.
     func splitScreen(completion: @escaping (String) -> Void) {
-        let pruneDetail = pruneExtraChromeWindows()
+        let fsDetail = exitFullscreenForLayout() // build65 fullscreen first
+        let pruneDetail = pruneExtraChromeWindows() + " " + fsDetail
         guard let talk = talkingWindowCandidate() else {
             audit("splitScreen: no talking window found, no duplicate Muse window opened")
             showCaption("I could not find my talking window, so I did not open a duplicate one.", at: nil, centre: true)
@@ -5847,15 +5921,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard let work = self.splitWorkCandidate() else {
                 completion("split-no-work-window " + pruneDetail); return
             }
-            // Fullscreen windows refuse AX position: exit first.
-            for (label, win) in [("work", work.win), ("talk", talkNow.win)] {
-                if self.axBool(win, "AXFullScreen") {
-                    self.raiseAXWindow(win)
-                    self.pressKeyWithFlags(3, [.maskControl, .maskCommand])
-                    self.audit("splitScreen exited fullscreen on \(label) window before tiling")
-                    Thread.sleep(forTimeInterval: 0.55)
-                }
-            }
+            // Fullscreen windows refuse AX position: verified exit.
+            _ = self.exitFullscreenIfNeeded(work.win, label: "work")
+            _ = self.exitFullscreenIfNeeded(talkNow.win, label: "talk")
             let workDetail = self.windowMoveResize(move: Point(x: 0, y: 28),
                 size: Size2(w: 740, h: 945), window: work.win)
             let talkDetail = self.windowMoveResize(move: Point(x: 745, y: 28),
@@ -5927,7 +5995,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     var lastLayoutDetail = ""
     var lastTalkFrame: CGRect?
     var lastWorkFrame: CGRect?
-    static let glideBuild = 64
+    static let glideBuild = 65
     func pinTalkingWindowVisible(reason: String) {
         if typingActive {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
@@ -6230,7 +6298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
             forceFreshFrame(); return "zoomWindow-no-ax-zoom-button"
         case "openWork":
-            let detail = openWorkWindow(marks?.openURL ?? "")
+            let detail = openWorkWindow(marks?.openURL ?? "", allowNewWindow: marks?.allowNewWindow == true)
             forceFreshFrame(); return detail
         case "splitScreen":
             splitScreen { _ in }
@@ -6323,7 +6391,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "frameAgeMs": lastCapturedAtMs > 0 ? Int(Date().timeIntervalSince1970 * 1000) - lastCapturedAtMs : -1,
             "encodeMs": Int(lastEncodeMs), "uploadRttMs": Int(lastUploadRttMs),
             "frameBytes": lastFrameBytes, "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording,
-            "glide": glideState(), "build": Self.glideBuild, "version": "3.0.6",
+            "glide": glideState(), "build": Self.glideBuild, "version": "3.0.7",
         ]
         guard let payload = try? JSONSerialization.data(withJSONObject: body) else {
             audit("sendAck json failed, ack dropped"); return
