@@ -7353,7 +7353,7 @@ extension AppDelegate {
         if t.contains("corner") && (t.contains("layout") || t.contains("hover") || t.contains("go")) { applyLayout(mode: "corner", corner: layoutCorner) { [weak self] d in self?.talkAck("Done, corner layout. \(d)") }; return }
         if t.contains("start recording") || t.contains("start record") { talkAck("Done, recording started. " + startRecording(source: "talk")); return }
         if t.contains("stop recording") || t.contains("stop record") { talkAck("Done, recording stopped. " + stopRecording(reason: "talk", caption: false)); return }
-        if t.contains("close") && (t.contains("window") || t.contains("top") || t == "close") { talkAck("Done, closing the topmost window. " + recoveryAction("closeTopmostWindow", marks: nil)); return }
+        if t.contains("close") && (t.contains("window") || t.contains("top") || t == "close") { talkAck("Done, closing the topmost window. " + performRecoveryAction("closeTopmostWindow", marks: nil)); return }
         if t.contains("scroll down") { scroll(dx: 0, dy: 600); talkAck("Done, scrolled down."); return }
         if t.contains("scroll up") { scroll(dx: 0, dy: -600); talkAck("Done, scrolled up."); return }
         if t.contains("check update") || t.contains("update glide") { checkForUpdate(); talkAck("Done, checking for a Glide update now."); return }
