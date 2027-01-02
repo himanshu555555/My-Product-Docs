@@ -1807,8 +1807,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate,
                 path: voPath, mode: voModePopup.titleOfSelectedItem,
                 volume: 1, originalVolume: 0.25),
             coverTime: 1, qaCount: 6, transcript: true, captionLine: nil,
-            format: ["reel", "shorts", "youtube", "square", "portrait45"]
-                [min(4, max(0, formatPopup.indexOfSelectedItem))],
+            format: (["reel", "shorts", "youtube", "square", "portrait45"])[min(4, max(0, formatPopup.indexOfSelectedItem))],
             motion: "kinetic", font: "archivo", cameraZoom: nil,
             engines: ["camera", "motion"], voiceClone: nil, avatar: nil)
         log("exporting \(clips.count) clip(s) \(formatPopup.titleOfSelectedItem ?? "Reel") …")
