@@ -330,10 +330,11 @@ func render(job: Job) -> RenderResult? {
     // Pass 1: concatenate trimmed segments, stage onto black canvas.
     let comp = AVMutableComposition()
     guard let vTrack = comp.addMutableTrack(withMediaType: .video,
-                                            preferredTrackID: kCMPersistentTrackID_Invalid),
-          let aTrack = comp.addMutableTrack(withMediaType: .audio,
                                             preferredTrackID: kCMPersistentTrackID_Invalid)
     else { logLine("cannot create composition tracks"); return nil }
+    // Audio track created lazily: an empty audio track makes export fail
+    // with AVFoundation -11838 (unsupported media) on silent sources.
+    var aTrack: AVMutableCompositionTrack?
     var cursor = CMTime.zero
     var firstVideoTrack: AVAssetTrack?
     var hasSourceAudio = false
@@ -356,7 +357,11 @@ func render(job: Job) -> RenderResult? {
         }
         if let at = asset.tracks(withMediaType: .audio).first {
             hasSourceAudio = true
-            do { try aTrack.insertTimeRange(range, of: at, at: cursor) }
+            if aTrack == nil {
+                aTrack = comp.addMutableTrack(withMediaType: .audio,
+                                              preferredTrackID: kCMPersistentTrackID_Invalid)
+            }
+            do { try aTrack?.insertTimeRange(range, of: at, at: cursor) }
             catch { logLine("audio insert failed: \(error)"); return nil }
         }
         cursor = CMTimeAdd(cursor, range.duration)
