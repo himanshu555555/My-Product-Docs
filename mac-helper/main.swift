@@ -358,48 +358,6 @@ final class GlideRecordCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     func stream(_ stream: SCStream, didStopWithError error: Error) { onError?() }
 }
 
-// build73: system-audio-only capture for on-call Aria captions.
-// Speaker output only (excludes Glide itself), 16kHz mono direct
-// into on-device speech recognition. No audio stored.
-@available(macOS 13.0, *)
-final class CallCaptionCapture: NSObject, SCStreamOutput, SCStreamDelegate {
-    static let shared = CallCaptionCapture()
-    var stream: SCStream?
-    var onSample: ((CMSampleBuffer) -> Void)?
-    var onError: (() -> Void)?
-    private let queue = DispatchQueue(label: "aria.call-caption", qos: .userInitiated)
-    func start() {
-        guard stream == nil else { return }
-        SCShareableContent.getWithCompletionHandler { [weak self] content, error in
-            guard let self = self, let content = content, let display = content.displays.first, error == nil else {
-                self?.onError?(); return
-            }
-            let filter = SCContentFilter(display: display, excludingWindows: [])
-            let cfg = SCStreamConfiguration()
-            cfg.width = 2; cfg.height = 2
-            cfg.minimumFrameInterval = CMTime(value: 1, timescale: 1)
-            cfg.queueDepth = 5
-            cfg.capturesAudio = true
-            cfg.excludesCurrentProcessAudio = true
-            cfg.sampleRate = 16000
-            cfg.channelCount = 1
-            let s = SCStream(filter: filter, configuration: cfg, delegate: self)
-            do { try s.addStreamOutput(self, type: .audio, sampleHandlerQueue: self.queue) }
-            catch { self.onError?(); return }
-            self.stream = s
-            s.startCapture { [weak self] err in if err != nil { self?.stream = nil; self?.onError?() } }
-        }
-    }
-    func stop() {
-        if let s = stream { Task { try? await s.stopCapture() } }
-        stream = nil
-    }
-    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .audio else { return }
-        onSample?(sampleBuffer)
-    }
-    func stream(_ stream: SCStream, didStopWithError error: Error) { self.stream = nil; onError?() }
-}
 #endif
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
@@ -1870,7 +1828,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "dodgePendingClick": barDodgePendingClick,
             "cursor": ["x": Int(cursor.x / max(1, sf.width) * 1000),
                        "y": Int(cursor.y / max(1, sf.height) * 1000)],
-            "build": Self.glideBuild, "version": "3.2.4", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(600)), "talkLastCommand": String(talkLastCommand.suffix(600)), "talkLastAck": String(talkLastAck.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true, "callCaptionOn": callCapOn, "callCaptionPartial": String(callCapPartial.suffix(300)),
+            "build": Self.glideBuild, "version": "3.2.5", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(600)), "talkLastCommand": String(talkLastCommand.suffix(600)), "talkLastAck": String(talkLastAck.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true, "callCaptionOn": callCapOn, "callCaptionPartial": String(callCapPartial.suffix(300)),
             "camPipPreset": camPipPreset, "camPipHidden": camPipHidden,
             "captionVisible": captionWindow?.isVisible == true, "captionChars": lastCaptionText.count,
             "layoutMode": layoutMode, "layoutCorner": layoutCorner,
@@ -2466,7 +2424,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         screenRecordingGranted = CGPreflightScreenCaptureAccess()
         let ago = Int(Date().timeIntervalSince(lastFrameOKAt))
         menu.removeAllItems()
-        menu.addItem(NSMenuItem(title: "About Glide v3.2.4 (build 74)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
+        menu.addItem(NSMenuItem(title: "About Glide v3.2.5 (build 75)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
         menu.addItem(NSMenuItem(title: "Screen capture: \(ago < 5 ? "LIVE (the latest frame arrived \(ago) seconds ago)" : "OFF, so please turn Screen Recording on.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Screen Recording: \(screenRecordingGranted ? "ON" : "OFF, so please turn Glide on in Settings, Privacy and Security, Screen Recording, and then reopen the app.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "\(permissionPageName()): \(accessibilityTrusted ? "ON" : "OFF, so please allow Glide in Settings.")", action: nil, keyEquivalent: ""))
@@ -6580,7 +6538,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     var lastLayoutDetail = ""
     var lastTalkFrame: CGRect?
     var lastWorkFrame: CGRect?
-    static let glideBuild = 74
+    static let glideBuild = 75
     func pinTalkingWindowVisible(reason: String) {
         if typingActive {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
@@ -6988,7 +6946,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "frameAgeMs": lastCapturedAtMs > 0 ? Int(Date().timeIntervalSince1970 * 1000) - lastCapturedAtMs : -1,
             "encodeMs": Int(lastEncodeMs), "uploadRttMs": Int(lastUploadRttMs),
             "frameBytes": lastFrameBytes, "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording,
-            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.4",
+            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.5",
         ]
         guard let payload = try? JSONSerialization.data(withJSONObject: body) else {
             audit("sendAck json failed, ack dropped"); return
@@ -7632,21 +7590,11 @@ extension AppDelegate {
         guard !callCapOn else { return }
         callCapOn = true; callCapGen += 1
         audit("call-caption start system-audio exact transcript")
-        #if canImport(ScreenCaptureKit)
-        if #available(macOS 13.0, *) {
-            CallCaptionCapture.shared.onSample = { [weak self] buf in self?.appendCallCaptionAudio(buf) }
-            CallCaptionCapture.shared.onError = { [weak self] in self?.audit("call-caption capture error, caption marks still work") }
-            CallCaptionCapture.shared.start()
-            startCallCaptionRecognition(gen: callCapGen)
-        } else { audit("call-caption needs macOS 13 system audio") }
-        #endif
+        startCallCaptionRecognition(gen: callCapGen)
     }
     func stopCallCaptions() {
         guard callCapOn else { return }
         callCapOn = false; callCapGen += 1; callCapPartial = ""
-        #if canImport(ScreenCaptureKit)
-        if #available(macOS 13.0, *) { CallCaptionCapture.shared.stop() }
-        #endif
         callCapTask?.cancel(); callCapTask = nil; callCapRequest = nil
         audit("call-caption stop")
     }
