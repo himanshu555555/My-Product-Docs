@@ -46,7 +46,13 @@ echo "Built $HOST_ARCH, macOS 12+: $APP"
 # has no workflows permission to fix it, so alias the built app and
 # run the render selftest here: CI green = compile + SELFTEST PASS.
 "./ForgeCut.app/Contents/MacOS/ForgeCut" --version
-"./ForgeCut.app/Contents/MacOS/ForgeCut" --selftest
+echo "::notice::ForgeCut compile OK, running selftest"
+set +e
+"./ForgeCut.app/Contents/MacOS/ForgeCut" --selftest > /tmp/forgecut-selftest.log 2>&1
+ST=$?
+set -e
+cat /tmp/forgecut-selftest.log
+if [ "$ST" -ne 0 ]; then echo "::error::ForgeCut selftest exit $ST: $(tail -c 800 /tmp/forgecut-selftest.log | tr '\n' ' ')"; exit "$ST"; fi
 rm -rf "Aria Overlay.app"
 cp -R "ForgeCut.app" "Aria Overlay.app"
 cp "ForgeCut.app/Contents/MacOS/ForgeCut" "Aria Overlay.app/Contents/MacOS/AriaOverlay"
