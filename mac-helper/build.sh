@@ -1,5 +1,5 @@
 #!/bin/bash
-# ForgeCut v1.0.3 (build 4) — ForgeAdda Mac video editor, native AVFoundation.
+# ForgeCut v1.1.0 (build 5) — ForgeAdda Mac video editor, native AVFoundation.
 set -e
 trap 'echo "::error::ForgeCut build failed at line $LINENO: $BASH_COMMAND"' ERR
 cd "$(dirname "$0")"
@@ -15,8 +15,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.forgeadda.forgecut</string>
 <key>CFBundleExecutable</key><string>ForgeCut</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.0.3</string>
-<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>1.1.0</string>
+<key>CFBundleVersion</key><string>5</string>
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>ForgeCut transcribes your recordings on this Mac only, to write transcript sidecars for editing. It never uploads audio.</string>
 </dict></plist>
@@ -29,7 +29,7 @@ esac
 echo "Host arch: $HOST_ARCH -- building $HOST_ARCH only"
 set +e
 swiftc -O -target "${HOST_ARCH}-apple-macos12.0" \
-  -framework Cocoa -framework QuartzCore -framework AVFoundation -framework CoreImage \
+  -framework Cocoa -framework AVKit -framework QuartzCore -framework AVFoundation -framework CoreImage \
   -framework CryptoKit -framework Speech \
   main.swift -o "$APP/Contents/MacOS/ForgeCut" > /tmp/forgecut-swiftc.log 2>&1
 SC=$?

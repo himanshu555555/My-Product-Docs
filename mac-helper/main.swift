@@ -1,9 +1,9 @@
-// ForgeCut v1.0.3 (build 4) — ForgeAdda's own Mac video editor.
+// ForgeCut v1.1.0 (build 5) — ForgeAdda's own Mac video editor.
 // Native Swift + AVFoundation only. No ffmpeg, no Instagram Edits, no
 // accounts, no uploads: edits Glide recordings locally on Himanshu's Mac.
 //
 // Modes:
-//   GUI (default)            simple window + job-queue watcher
+//   GUI (default)            Premiere/CapCut workspace + job-queue watcher
 //   --version                print version/build
 //   --list                   list ~/Movies/Glide Recordings/*.mp4 as JSON
 //   --probe <file>           duration/dims/audio as JSON
@@ -16,14 +16,15 @@
 // signal lime #C6F135, header band top at y=300, stage 640..1320,
 // footer 1820..1920, canvas 1080x1920. Complete-sentence captions only.
 import Cocoa
+import AVKit
 import QuartzCore
 import AVFoundation
 import CoreImage
 import CryptoKit
 import Speech
 
-let FC_VERSION = "1.0.3"
-let FC_BUILD = 4
+let FC_VERSION = "1.1.0"
+let FC_BUILD = 5
 let CANVAS_W: CGFloat = 1080
 let CANVAS_H: CGFloat = 1920
 let HEADER_Y_TOP: CGFloat = 300          // requirement: y >= 300
@@ -866,10 +867,179 @@ func processQueueOnce(log: (String) -> Void) {
     }
 }
 
-// MARK: - Simple GUI
-final class AppDelegate: NSObject, NSApplicationDelegate {
+// MARK: - Editor GUI (Premiere Pro workspace + CapCut tools, black ink/lime)
+// Reference studied 2 Jan 2027: Premiere Editing workspace = Project panel
+// (media/bin) + Source Monitor (preview, in/out) left, Program Monitor
+// centre, Effect Controls right, multi-track Timeline + Audio Meters
+// bottom, workspace bar top. CapCut layer: big preview, tool row,
+// captions/effects/export one tap away. Reel-first: 9:16 program stage.
+let PANEL = NSColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1)
+let PANEL2 = NSColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1)
+let MUTED = NSColor(red: 0.62, green: 0.64, blue: 0.66, alpha: 1)
+let TRACK_V = NSColor(red: 0.16, green: 0.24, blue: 0.07, alpha: 1)
+let TRACK_T = NSColor(red: 0.23, green: 0.18, blue: 0.32, alpha: 1)
+let TRACK_A = NSColor(red: 0.07, green: 0.20, blue: 0.24, alpha: 1)
+
+func fmtTime(_ s: Double) -> String {
+    if !s.isFinite || s < 0 { return "00:00" }
+    return String(format: "%02d:%02d", Int(s) / 60, Int(s) % 60)
+}
+func clipDuration(_ url: URL) -> Double {
+    let d = CMTimeGetSeconds(AVURLAsset(url: url).duration)
+    return d.isFinite ? d : 0
+}
+
+// Multi-track timeline: V2 text/captions, V1 video clips, A1 voiceover,
+// A2 original audio. Click ruler/tracks to move the playhead (seek).
+final class TimelineView: NSView {
+    var clipNames: [String] = []
+    var clipDurations: [Double] = []
+    var selected = 0
+    var playhead: Double = 0
+    var hasVoiceover = false
+    var onSeek: ((Double) -> Void)?
+    override var isFlipped: Bool { true }
+    var total: Double { max(30, clipDurations.reduce(0, +)) }
+    override func draw(_ dirtyRect: NSRect) {
+        PANEL.setFill(); bounds.fill()
+        let headerW: CGFloat = 72
+        let scale = (bounds.width - headerW - 12) / CGFloat(total)
+        // Ruler with 5-second ticks.
+        MUTED.setFill()
+        var t = 0.0
+        while t <= total {
+            let x = headerW + CGFloat(t) * scale
+            NSRect(x: x, y: 14, width: 1, height: 8).fill()
+            let s = fmtTime(t) as NSString
+            s.draw(at: NSPoint(x: x + 2, y: 2),
+                   withAttributes: [.font: NSFont.systemFont(ofSize: 9),
+                                    .foregroundColor: MUTED])
+            t += 5
+        }
+        let tracks: [(String, CGFloat, CGFloat)] = [
+            ("V2  TEXT", 26, 32), ("V1  VIDEO", 62, 54),
+            ("A1  VOICE", 120, 32), ("A2  AUDIO", 156, 32),
+        ]
+        for (name, y, h) in tracks {
+            PANEL2.setFill(); NSRect(x: 0, y: y, width: headerW - 4, height: h).fill()
+            (name as NSString).draw(
+                at: NSPoint(x: 8, y: y + h / 2 - 6),
+                withAttributes: [.font: NSFont.boldSystemFont(ofSize: 10),
+                                 .foregroundColor: WHITE])
+            NSColor(white: 0.16, alpha: 1).setFill()
+            NSRect(x: headerW, y: y, width: bounds.width - headerW - 8, height: h).fill()
+        }
+        func clipRect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat,
+                      _ fill: NSColor, _ label: String, _ sel: Bool) {
+            let r = NSRect(x: x, y: y + 2, width: max(24, w - 2), height: h - 4)
+            let path = NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5)
+            fill.setFill(); path.fill()
+            (sel ? LIME : NSColor(white: 0.35, alpha: 1)).setStroke()
+            path.lineWidth = sel ? 2 : 1; path.stroke()
+            let text = label as NSString
+            text.draw(in: NSRect(x: r.minX + 6, y: r.minY + 4,
+                                 width: r.width - 10, height: 16),
+                      withAttributes: [.font: NSFont.systemFont(ofSize: 10),
+                                       .foregroundColor: WHITE])
+        }
+        let span = CGFloat(clipDurations.reduce(0, +)) * scale
+        if span > 0 {
+            clipRect(headerW, 26, span, 32, TRACK_T,
+                     "HEADER  •  CAPTIONS  •  FOOTER", false)
+            clipRect(headerW, 120, span, 32, TRACK_A,
+                     hasVoiceover ? "VOICEOVER (ducked original)" : "VOICEOVER — add in Effect Controls",
+                     false)
+            clipRect(headerW, 156, span, 32, TRACK_A, "ORIGINAL AUDIO", false)
+        }
+        var x = headerW
+        for (i, name) in clipNames.enumerated() {
+            let w = CGFloat(clipDurations[i]) * scale
+            clipRect(x, 62, w, 54, TRACK_V,
+                     "\(name)  \(fmtTime(clipDurations[i]))", i == selected)
+            x += w
+        }
+        if clipNames.isEmpty {
+            ("Timeline empty — select a clip in Project, then Add to Timeline."
+                as NSString).draw(
+                at: NSPoint(x: headerW + 10, y: 82),
+                withAttributes: [.font: NSFont.systemFont(ofSize: 12),
+                                 .foregroundColor: MUTED])
+        }
+        // Playhead.
+        let px = headerW + CGFloat(playhead) * scale
+        LIME.setFill(); NSRect(x: px, y: 20, width: 2, height: 172).fill()
+        let tri = NSBezierPath()
+        tri.move(to: NSPoint(x: px - 6, y: 12)); tri.line(to: NSPoint(x: px + 8, y: 12))
+        tri.line(to: NSPoint(x: px + 1, y: 22)); tri.close(); tri.fill()
+    }
+    override func mouseDown(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        let headerW: CGFloat = 72
+        let scale = (bounds.width - headerW - 12) / CGFloat(total)
+        let t = Double(max(0, p.x - headerW) / scale)
+        playhead = min(t, total); needsDisplay = true; onSeek?(playhead)
+    }
+}
+
+// Audio meters: real programme RMS of the loaded clip (scanLevels),
+// scale 0/-6/-12/-24/-48 dB, lime target marker at approx -14 LUFS.
+final class MeterView: NSView {
+    var levelDB: Double = -60
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        PANEL.setFill(); bounds.fill()
+        ("AUDIO" as NSString).draw(
+            at: NSPoint(x: 8, y: 6),
+            withAttributes: [.font: NSFont.boldSystemFont(ofSize: 10),
+                             .foregroundColor: LIME])
+        let top: CGFloat = 34, bottom = bounds.height - 34
+        let h = bottom - top
+        func yFor(_ db: Double) -> CGFloat {
+            top + CGFloat((0 - max(-60, min(0, db))) / 60) * h
+        }
+        for db in [0.0, -6, -12, -24, -48] {
+            ("\(Int(db))" as NSString).draw(
+                at: NSPoint(x: 34, y: yFor(db) - 5),
+                withAttributes: [.font: NSFont.systemFont(ofSize: 8),
+                                 .foregroundColor: MUTED])
+        }
+        for barX in [CGFloat(8), CGFloat(20)] {
+            NSColor(white: 0.16, alpha: 1).setFill()
+            NSRect(x: barX, y: top, width: 9, height: h).fill()
+            let ly = yFor(levelDB)
+            let colour = levelDB > -6 ? NSColor.systemRed
+                : (levelDB > -12 ? NSColor.systemYellow : NSColor.systemGreen)
+            colour.setFill()
+            NSRect(x: barX, y: ly, width: 9, height: bottom - ly).fill()
+        }
+        LIME.setFill()
+        NSRect(x: 6, y: yFor(-14), width: 26, height: 2).fill()
+        ("-14" as NSString).draw(
+            at: NSPoint(x: 34, y: yFor(-14) - 5),
+            withAttributes: [.font: NSFont.boldSystemFont(ofSize: 8),
+                             .foregroundColor: LIME])
+        (levelDB <= -59 ? "RMS —" : String(format: "RMS %.0f", levelDB) as NSString)
+            .draw(at: NSPoint(x: 6, y: bottom + 8),
+                  withAttributes: [.font: NSFont.systemFont(ofSize: 9),
+                                   .foregroundColor: WHITE])
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate,
+                         NSTableViewDataSource, NSTableViewDelegate {
     var window: NSWindow!
-    var recordingPopup: NSPopUpButton!
+    var mediaTable: NSTableView!
+    var playerView: AVPlayerView!
+    var player: AVPlayer?
+    var timeObserver: Any?
+    var playBtn: NSButton!
+    var timeLabel: NSTextField!
+    var scrub: NSSlider!
+    var sourceLabel: NSTextField!
+    var programHeader: NSTextField!
+    var captionPreview: NSTextField!
+    var selectedLabel: NSTextField!
+    var rightTitle: NSTextField!
     var headerField: NSTextField!
     var startField: NSTextField!
     var endField: NSTextField!
@@ -877,8 +1047,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var blurField: NSTextField!
     var voiceoverField: NSTextField!
     var voModePopup: NSPopUpButton!
+    var formatPopup: NSPopUpButton!
+    var timeline: TimelineView!
+    var meter: MeterView!
     var logView: NSTextView!
     var recordings: [URL] = []
+    var timelineClips: [URL] = []
+    var sourceClip: URL?
     var queueTimer: Timer?
 
     func log(_ s: String) {
@@ -887,153 +1062,496 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.logView.scrollToEndOfDocument(nil)
         }
     }
+    func label(_ s: String, size: CGFloat = 12, bold: Bool = false,
+               colour: NSColor = WHITE) -> NSTextField {
+        let l = NSTextField(labelWithString: s)
+        l.font = bold ? NSFont.boldSystemFont(ofSize: size)
+                      : NSFont.systemFont(ofSize: size)
+        l.textColor = colour
+        l.translatesAutoresizingMaskIntoConstraints = false
+        return l
+    }
     func field(_ placeholder: String, _ value: String = "") -> NSTextField {
         let f = NSTextField(string: value)
         f.placeholderString = placeholder
         f.translatesAutoresizingMaskIntoConstraints = false
         return f
     }
-    func label(_ s: String) -> NSTextField {
-        let l = NSTextField(labelWithString: s)
-        l.translatesAutoresizingMaskIntoConstraints = false
-        return l
+    func button(_ t: String, _ action: Selector, lime: Bool = false) -> NSButton {
+        let b = NSButton(title: t, target: self, action: action)
+        b.bezelStyle = .rounded
+        b.translatesAutoresizingMaskIntoConstraints = false
+        if lime {
+            b.wantsLayer = true
+            b.layer?.backgroundColor = LIME.cgColor
+            b.layer?.cornerRadius = 6
+            b.attributedTitle = NSAttributedString(
+                string: t, attributes: [.foregroundColor: INK,
+                    .font: NSFont.boldSystemFont(ofSize: 13)])
+        }
+        return b
     }
+    func panel() -> NSView {
+        let v = NSView()
+        v.wantsLayer = true
+        v.layer?.backgroundColor = PANEL.cgColor
+        v.layer?.borderColor = NSColor(white: 0.18, alpha: 1).cgColor
+        v.layer?.borderWidth = 1
+        v.translatesAutoresizingMaskIntoConstraints = false
+        return v
+    }
+    func pin(_ v: NSView, in parent: NSView, top: CGFloat, leading: CGFloat = 12,
+             trailing: CGFloat = -12) {
+        parent.addSubview(v)
+        NSLayoutConstraint.activate([
+            v.topAnchor.constraint(equalTo: parent.topAnchor, constant: top),
+            v.leadingAnchor.constraint(equalTo: parent.leadingAnchor, constant: leading),
+            v.trailingAnchor.constraint(equalTo: parent.trailingAnchor, constant: trailing),
+        ])
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 700),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         window.title = "ForgeCut — by ForgeAdda"
+        window.minSize = NSSize(width: 1180, height: 760)
         window.center()
         let root = NSView()
-        window.contentView = root
         root.wantsLayer = true
         root.layer?.backgroundColor = INK.cgColor
+        window.contentView = root
 
-        let title = label("FORGECUT")
-        title.font = NSFont.boldSystemFont(ofSize: 28)
-        title.textColor = LIME
-        let sub = label("ForgeAdda video editor — local Glide recordings, black template, proof not hype.")
-        sub.textColor = WHITE
-        recordingPopup = NSPopUpButton()
-        recordingPopup.translatesAutoresizingMaskIntoConstraints = false
+        // Workspace bar (Premiere): Editing / Captions / Effects / Audio / Export
+        let topBar = panel(); root.addSubview(topBar)
+        let logo = label("FORGECUT", size: 20, bold: true, colour: LIME)
+        topBar.addSubview(logo)
+        let wsNames = ["Editing", "Captions", "Effects", "Audio", "Export"]
+        var wsButtons: [NSButton] = []
+        for name in wsNames {
+            let b = button(name, #selector(workspaceClicked))
+            topBar.addSubview(b); wsButtons.append(b)
+        }
+        let updateBtn = button("Check update", #selector(checkUpdateClicked))
+        let restartBtn = button("Restart", #selector(restartClicked))
+        let aboutBtn = button("About", #selector(about))
+        let exportBtn = button("Export", #selector(renderClicked), lime: true)
+        for b in [updateBtn, restartBtn, aboutBtn, exportBtn] { topBar.addSubview(b) }
+
+        // Left: Source Monitor + Project / Media Bin
+        let left = panel(); root.addSubview(left)
+        let sourceTitle = label("SOURCE MONITOR", size: 11, bold: true, colour: LIME)
+        pin(sourceTitle, in: left, top: 10)
+        sourceLabel = label("No clip selected", size: 12, colour: MUTED)
+        sourceLabel.lineBreakMode = .byTruncatingMiddle
+        pin(sourceLabel, in: left, top: 32)
+        startField = field("In (s)", "0")
+        endField = field("Out (s, blank = full)", "")
+        left.addSubview(startField); left.addSubview(endField)
+        let addBtn = button("Add to Timeline  ↓", #selector(addToTimeline), lime: true)
+        pin(addBtn, in: left, top: 108)
+        let projectTitle = label("PROJECT  •  MEDIA BIN", size: 11, bold: true, colour: LIME)
+        pin(projectTitle, in: left, top: 148)
+        let refreshBtn = button("Refresh recordings", #selector(refresh))
+        pin(refreshBtn, in: left, top: 170)
+        mediaTable = NSTableView()
+        mediaTable.dataSource = self; mediaTable.delegate = self
+        mediaTable.headerView = nil
+        mediaTable.backgroundColor = PANEL
+        mediaTable.rowHeight = 30
+        let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("clip"))
+        col.width = 268; mediaTable.addTableColumn(col)
+        let mediaScroll = NSScrollView()
+        mediaScroll.documentView = mediaTable
+        mediaScroll.hasVerticalScroller = true
+        mediaScroll.translatesAutoresizingMaskIntoConstraints = false
+        left.addSubview(mediaScroll)
+
+        // Centre: Program Monitor (9:16 reel stage) + transport
+        let centre = panel(); root.addSubview(centre)
+        let programTitle = label("PROGRAM MONITOR  •  1080×1920", size: 11,
+                                 bold: true, colour: LIME)
+        pin(programTitle, in: centre, top: 10)
+        playerView = AVPlayerView()
+        playerView.controlsStyle = .none
+        playerView.videoGravity = .resizeAspect
+        playerView.wantsLayer = true
+        playerView.layer?.backgroundColor = NSColor.black.cgColor
+        playerView.translatesAutoresizingMaskIntoConstraints = false
+        centre.addSubview(playerView)
+        programHeader = label("I CREATED\nMY OWN SKYDIVE", size: 17, bold: true, colour: INK)
+        programHeader.alignment = .center
+        programHeader.wantsLayer = true
+        programHeader.layer?.backgroundColor = LIME.cgColor
+        centre.addSubview(programHeader)
+        captionPreview = label("Complete-sentence captions appear here.", size: 12,
+                               bold: true, colour: INK)
+        captionPreview.alignment = .center
+        captionPreview.wantsLayer = true
+        captionPreview.layer?.backgroundColor = LIME.cgColor
+        captionPreview.layer?.cornerRadius = 6
+        centre.addSubview(captionPreview)
+        playBtn = button("▶  Play", #selector(playPause), lime: true)
+        let backBtn = button("⏮ 5s", #selector(seekBack))
+        let fwdBtn = button("5s ⏭", #selector(seekForward))
+        timeLabel = label("00:00 / 00:00", size: 12, colour: MUTED)
+        scrub = NSSlider(value: 0, minValue: 0, maxValue: 1,
+                         target: self, action: #selector(scrubChanged))
+        scrub.translatesAutoresizingMaskIntoConstraints = false
+        for v in [playBtn!, backBtn, fwdBtn, timeLabel!, scrub!] { centre.addSubview(v) }
+
+        // Right: Effect Controls + Tools/Effects + Export
+        let right = panel(); root.addSubview(right)
+        rightTitle = label("EFFECT CONTROLS", size: 11, bold: true, colour: LIME)
+        pin(rightTitle, in: right, top: 10)
+        selectedLabel = label("Selected: —", size: 12, colour: MUTED)
+        selectedLabel.lineBreakMode = .byTruncatingMiddle
+        pin(selectedLabel, in: right, top: 32)
         headerField = field("Header (use \\n for line break)", "I CREATED\\nMY OWN SKYDIVE")
-        startField = field("Start s", "0")
-        endField = field("End s (blank = full)", "")
+        headerField.target = self; headerField.action = #selector(headerChanged)
         srtField = field("Captions .srt path (optional)")
         blurField = field("Privacy blur START:END seconds (optional)")
         voiceoverField = field("Voiceover audio path (optional)")
         voModePopup = NSPopUpButton()
         voModePopup.addItems(withTitles: ["replace", "mix"])
         voModePopup.translatesAutoresizingMaskIntoConstraints = false
+        let rows: [(String, NSView)] = [
+            ("Header / Text", headerField), ("Captions SRT", srtField),
+            ("Blur effect", blurField), ("Voiceover", voiceoverField),
+            ("Voiceover mode", voModePopup),
+        ]
+        var y: CGFloat = 62
+        for (name, v) in rows {
+            pin(label(name, size: 11, colour: MUTED), in: right, top: y)
+            pin(v, in: right, top: y + 18)
+            y += 52
+        }
+        pin(label("TOOLS / EFFECTS", size: 11, bold: true, colour: LIME),
+            in: right, top: y + 4)
+        let toolNames = ["Split at playhead", "Trim In", "Trim Out",
+                         "Remove clip", "Privacy blur", "Cover + QA frames"]
+        var toolButtons: [NSButton] = []
+        for name in toolNames {
+            let b = button(name, #selector(toolClicked))
+            right.addSubview(b); toolButtons.append(b)
+        }
+        let exportTitle = label("EXPORT", size: 11, bold: true, colour: LIME)
+        right.addSubview(exportTitle)
+        formatPopup = NSPopUpButton()
+        formatPopup.addItems(withTitles: ["Reel 1080×1920 (9:16)"])
+        formatPopup.translatesAutoresizingMaskIntoConstraints = false
+        right.addSubview(formatPopup)
+        let renderBtn = button("Render 1080×1920", #selector(renderClicked), lime: true)
+        right.addSubview(renderBtn)
+        let openBtn = button("Open output folder", #selector(openOutput))
+        right.addSubview(openBtn)
+
+        // Bottom: Timeline + Audio Meters + log strip
+        let timelinePanel = panel(); root.addSubview(timelinePanel)
+        let tlTitle = label("TIMELINE  •  V2 Text   V1 Video   A1 Voice   A2 Audio",
+                            size: 11, bold: true, colour: LIME)
+        pin(tlTitle, in: timelinePanel, top: 8)
+        timeline = TimelineView()
+        timeline.translatesAutoresizingMaskIntoConstraints = false
+        timeline.onSeek = { [weak self] t in self?.seek(to: t) }
+        timelinePanel.addSubview(timeline)
+        let meterPanel = panel(); root.addSubview(meterPanel)
+        meter = MeterView()
+        meter.translatesAutoresizingMaskIntoConstraints = false
+        meterPanel.addSubview(meter)
         logView = NSTextView()
         logView.isEditable = false
         logView.backgroundColor = INK
         logView.textColor = WHITE
-        let scroll = NSScrollView()
-        scroll.documentView = logView
-        scroll.hasVerticalScroller = true
-        scroll.translatesAutoresizingMaskIntoConstraints = false
+        logView.font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        let logScroll = NSScrollView()
+        logScroll.documentView = logView
+        logScroll.hasVerticalScroller = true
+        logScroll.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(logScroll)
 
-        func button(_ t: String, _ action: Selector) -> NSButton {
-            let b = NSButton(title: t, target: self, action: action)
-            b.translatesAutoresizingMaskIntoConstraints = false
-            return b
-        }
-        let refreshBtn = button("Refresh recordings", #selector(refresh))
-        let renderBtn = button("Render 1080×1920", #selector(renderClicked))
-        let openBtn = button("Open output folder", #selector(openOutput))
-        let updateBtn = button("Check update", #selector(checkUpdateClicked))
-        let aboutBtn = button("About", #selector(about))
-        let restartBtn = button("Restart", #selector(restartClicked))
-
-        let rows: [(String, NSView)] = [
-            ("Recording", recordingPopup), ("Header", headerField),
-            ("Start (s)", startField), ("End (s)", endField),
-            ("Captions SRT", srtField), ("Blur START:END", blurField),
-            ("Voiceover", voiceoverField), ("Voiceover mode", voModePopup),
+        var c: [NSLayoutConstraint] = [
+            topBar.topAnchor.constraint(equalTo: root.topAnchor),
+            topBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            topBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            topBar.heightAnchor.constraint(equalToConstant: 54),
+            logo.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: 16),
+            logo.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            exportBtn.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -14),
+            exportBtn.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            exportBtn.widthAnchor.constraint(equalToConstant: 110),
+            aboutBtn.trailingAnchor.constraint(equalTo: exportBtn.leadingAnchor, constant: -10),
+            aboutBtn.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            restartBtn.trailingAnchor.constraint(equalTo: aboutBtn.leadingAnchor, constant: -10),
+            restartBtn.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            updateBtn.trailingAnchor.constraint(equalTo: restartBtn.leadingAnchor, constant: -10),
+            updateBtn.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            logScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
+            logScroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
+            logScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -6),
+            logScroll.heightAnchor.constraint(equalToConstant: 56),
+            timelinePanel.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
+            timelinePanel.bottomAnchor.constraint(equalTo: logScroll.topAnchor, constant: -6),
+            timelinePanel.heightAnchor.constraint(equalToConstant: 232),
+            meterPanel.leadingAnchor.constraint(equalTo: timelinePanel.trailingAnchor, constant: 6),
+            meterPanel.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
+            meterPanel.bottomAnchor.constraint(equalTo: timelinePanel.bottomAnchor),
+            meterPanel.topAnchor.constraint(equalTo: timelinePanel.topAnchor),
+            meterPanel.widthAnchor.constraint(equalToConstant: 76),
+            timeline.leadingAnchor.constraint(equalTo: timelinePanel.leadingAnchor, constant: 6),
+            timeline.trailingAnchor.constraint(equalTo: timelinePanel.trailingAnchor, constant: -6),
+            timeline.topAnchor.constraint(equalTo: timelinePanel.topAnchor, constant: 30),
+            timeline.bottomAnchor.constraint(equalTo: timelinePanel.bottomAnchor, constant: -6),
+            meter.leadingAnchor.constraint(equalTo: meterPanel.leadingAnchor, constant: 4),
+            meter.trailingAnchor.constraint(equalTo: meterPanel.trailingAnchor, constant: -4),
+            meter.topAnchor.constraint(equalTo: meterPanel.topAnchor, constant: 4),
+            meter.bottomAnchor.constraint(equalTo: meterPanel.bottomAnchor, constant: -4),
+            left.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: 8),
+            left.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
+            left.bottomAnchor.constraint(equalTo: timelinePanel.topAnchor, constant: -8),
+            left.widthAnchor.constraint(equalToConstant: 304),
+            right.topAnchor.constraint(equalTo: left.topAnchor),
+            right.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
+            right.bottomAnchor.constraint(equalTo: left.bottomAnchor),
+            right.widthAnchor.constraint(equalToConstant: 330),
+            centre.topAnchor.constraint(equalTo: left.topAnchor),
+            centre.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 8),
+            centre.trailingAnchor.constraint(equalTo: right.leadingAnchor, constant: -8),
+            centre.bottomAnchor.constraint(equalTo: left.bottomAnchor),
+            startField.topAnchor.constraint(equalTo: left.topAnchor, constant: 62),
+            startField.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 12),
+            startField.widthAnchor.constraint(equalToConstant: 132),
+            endField.topAnchor.constraint(equalTo: startField.topAnchor),
+            endField.leadingAnchor.constraint(equalTo: startField.trailingAnchor, constant: 10),
+            endField.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -12),
+            mediaScroll.topAnchor.constraint(equalTo: left.topAnchor, constant: 204),
+            mediaScroll.leadingAnchor.constraint(equalTo: left.leadingAnchor, constant: 8),
+            mediaScroll.trailingAnchor.constraint(equalTo: left.trailingAnchor, constant: -8),
+            mediaScroll.bottomAnchor.constraint(equalTo: left.bottomAnchor, constant: -8),
+            playerView.topAnchor.constraint(equalTo: centre.topAnchor, constant: 38),
+            playerView.centerXAnchor.constraint(equalTo: centre.centerXAnchor),
+            playerView.bottomAnchor.constraint(equalTo: centre.bottomAnchor, constant: -64),
+            playerView.widthAnchor.constraint(equalTo: playerView.heightAnchor,
+                                              multiplier: 0.5625),
+            programHeader.topAnchor.constraint(equalTo: playerView.topAnchor, constant: 54),
+            programHeader.leadingAnchor.constraint(equalTo: playerView.leadingAnchor),
+            programHeader.trailingAnchor.constraint(equalTo: playerView.trailingAnchor),
+            programHeader.heightAnchor.constraint(equalToConstant: 54),
+            captionPreview.bottomAnchor.constraint(equalTo: playerView.bottomAnchor,
+                                                   constant: -36),
+            captionPreview.leadingAnchor.constraint(equalTo: playerView.leadingAnchor,
+                                                    constant: 18),
+            captionPreview.trailingAnchor.constraint(equalTo: playerView.trailingAnchor,
+                                                     constant: -18),
+            captionPreview.heightAnchor.constraint(equalToConstant: 30),
+            scrub.leadingAnchor.constraint(equalTo: centre.leadingAnchor, constant: 16),
+            scrub.trailingAnchor.constraint(equalTo: centre.trailingAnchor, constant: -16),
+            scrub.bottomAnchor.constraint(equalTo: centre.bottomAnchor, constant: -38),
+            backBtn.leadingAnchor.constraint(equalTo: centre.leadingAnchor, constant: 16),
+            backBtn.bottomAnchor.constraint(equalTo: centre.bottomAnchor, constant: -8),
+            playBtn.leadingAnchor.constraint(equalTo: backBtn.trailingAnchor, constant: 10),
+            playBtn.bottomAnchor.constraint(equalTo: backBtn.bottomAnchor),
+            playBtn.widthAnchor.constraint(equalToConstant: 110),
+            fwdBtn.leadingAnchor.constraint(equalTo: playBtn.trailingAnchor, constant: 10),
+            fwdBtn.bottomAnchor.constraint(equalTo: backBtn.bottomAnchor),
+            timeLabel.leadingAnchor.constraint(equalTo: fwdBtn.trailingAnchor, constant: 14),
+            timeLabel.centerYAnchor.constraint(equalTo: playBtn.centerYAnchor),
         ]
-        var views: [NSView] = [title, sub, refreshBtn, renderBtn, openBtn,
-                               updateBtn, aboutBtn, restartBtn, scroll]
-        for (name, v) in rows { views.append(label(name)); views.append(v) }
-        for v in views { root.addSubview(v) }
-        for v in views where v !== scroll {
-            if let tf = v as? NSTextField, tf.isEditable == false, v !== title, v !== sub {
-                tf.textColor = WHITE
-            }
+        var prev: NSView = logo
+        for b in wsButtons {
+            c += [b.leadingAnchor.constraint(equalTo: prev.trailingAnchor, constant: 14),
+                  b.centerYAnchor.constraint(equalTo: topBar.centerYAnchor)]
+            prev = b
         }
-        var constraints: [NSLayoutConstraint] = [
-            title.topAnchor.constraint(equalTo: root.topAnchor, constant: 16),
-            title.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
-            sub.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 4),
-            sub.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
-            scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
-            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
-            scroll.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -16),
-            scroll.heightAnchor.constraint(equalToConstant: 190),
-            refreshBtn.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
-            renderBtn.leadingAnchor.constraint(equalTo: refreshBtn.trailingAnchor, constant: 10),
-            openBtn.leadingAnchor.constraint(equalTo: renderBtn.trailingAnchor, constant: 10),
-            updateBtn.leadingAnchor.constraint(equalTo: openBtn.trailingAnchor, constant: 10),
-            aboutBtn.leadingAnchor.constraint(equalTo: updateBtn.trailingAnchor, constant: 10),
-            refreshBtn.bottomAnchor.constraint(equalTo: scroll.topAnchor, constant: -12),
-            renderBtn.bottomAnchor.constraint(equalTo: scroll.topAnchor, constant: -12),
-            openBtn.bottomAnchor.constraint(equalTo: scroll.topAnchor, constant: -12),
-            updateBtn.bottomAnchor.constraint(equalTo: scroll.topAnchor, constant: -12),
-            aboutBtn.bottomAnchor.constraint(equalTo: scroll.topAnchor, constant: -12),
-            restartBtn.leadingAnchor.constraint(equalTo: aboutBtn.trailingAnchor, constant: 10),
-            restartBtn.bottomAnchor.constraint(equalTo: scroll.topAnchor, constant: -12),
+        // Right-panel tool grid (2 columns) + export block under the fields.
+        let toolsTop = y + 28
+        for (i, b) in toolButtons.enumerated() {
+            let colX: CGFloat = i % 2 == 0 ? 12 : 170
+            c += [b.topAnchor.constraint(equalTo: right.topAnchor,
+                                         constant: toolsTop + CGFloat(i / 2) * 38),
+                  b.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: colX),
+                  b.widthAnchor.constraint(equalToConstant: 148)]
+        }
+        let exportTop = toolsTop + 122
+        c += [
+            exportTitle.topAnchor.constraint(equalTo: right.topAnchor, constant: exportTop),
+            exportTitle.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 12),
+            formatPopup.topAnchor.constraint(equalTo: right.topAnchor, constant: exportTop + 22),
+            formatPopup.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 12),
+            formatPopup.trailingAnchor.constraint(equalTo: right.trailingAnchor, constant: -12),
+            renderBtn.topAnchor.constraint(equalTo: right.topAnchor, constant: exportTop + 58),
+            renderBtn.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 12),
+            renderBtn.trailingAnchor.constraint(equalTo: right.trailingAnchor, constant: -12),
+            renderBtn.heightAnchor.constraint(equalToConstant: 38),
+            openBtn.topAnchor.constraint(equalTo: renderBtn.bottomAnchor, constant: 10),
+            openBtn.leadingAnchor.constraint(equalTo: right.leadingAnchor, constant: 12),
+            openBtn.trailingAnchor.constraint(equalTo: right.trailingAnchor, constant: -12),
         ]
-        var top = sub.bottomAnchor
-        for (name, v) in rows {
-            let l = views.first { ($0 as? NSTextField)?.stringValue == name }!
-            constraints += [
-                l.topAnchor.constraint(equalTo: top, constant: 12),
-                l.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
-                l.widthAnchor.constraint(equalToConstant: 150),
-                v.centerYAnchor.constraint(equalTo: l.centerYAnchor),
-                v.leadingAnchor.constraint(equalTo: l.trailingAnchor, constant: 10),
-                v.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
-            ]
-            top = l.bottomAnchor
-        }
-        NSLayoutConstraint.activate(constraints)
+        NSLayoutConstraint.activate(c)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         refresh()
         log("ForgeCut ready. Queue: \(QUEUE_DIR.path)")  // version lives in About only
-        log("Drop a job .json there and Aria can render without touching this window.")
+        log("Premiere workspace: Project/Source left, Program centre, Effect Controls right, Timeline + Audio Meters bottom.")
         queueTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             DispatchQueue.global(qos: .userInitiated).async {
                 processQueueOnce { self?.log($0) }
             }
         }
         // Patch/self-update like Glide: auto check+apply every 30 minutes,
-        // plus instant on command (queue {"command":"check-update"} / CLI).
+        // auto-restart when updated, plus instant on command.
         Timer.scheduledTimer(withTimeInterval: 1800, repeats: true) { [weak self] _ in
             DispatchQueue.global(qos: .utility).async {
                 let r = checkUpdate(apply: true)
-                if (r["status"] as? String) != "up_to_date" {
+                if (r["status"] as? String) == "updated" {
+                    self?.log("auto-update applied — restarting ForgeCut…")
+                    DispatchQueue.main.async { restartSelf() }
+                } else if (r["status"] as? String) != "up_to_date" {
                     self?.log("auto-update: \(jsonString(r))")
                 }
             }
         }
     }
+
+    // MARK: Media bin
+    func numberOfRows(in tableView: NSTableView) -> Int { recordings.count }
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?,
+                   row: Int) -> NSView? {
+        let cell = NSTableCellView()
+        let url = recordings[row]
+        let t = label("🎬  \(url.lastPathComponent)   \(fmtTime(clipDuration(url)))",
+                      size: 11)
+        t.lineBreakMode = .byTruncatingMiddle
+        cell.addSubview(t)
+        NSLayoutConstraint.activate([
+            t.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 6),
+            t.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+            t.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
+        ])
+        return cell
+    }
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        let row = mediaTable.selectedRow
+        guard row >= 0, row < recordings.count else { return }
+        loadSource(recordings[row])
+    }
     @objc func refresh() {
         recordings = listRecordings()
-        recordingPopup.removeAllItems()
-        if recordings.isEmpty {
-            recordingPopup.addItem(withTitle: "No MP4s in ~/Movies/Glide Recordings")
-        } else {
-            recordingPopup.addItems(withTitles: recordings.map { $0.lastPathComponent })
-        }
+        mediaTable.reloadData()
         log("recordings: \(recordings.count) in \(RECORDINGS_DIR.path)")
+        if timelineClips.isEmpty, let first = recordings.first {
+            sourceClip = first
+            timelineClips = [first]
+            loadSource(first)
+            syncTimeline()
+        }
+    }
+    func loadSource(_ url: URL) {
+        sourceClip = url
+        sourceLabel.stringValue = "\(url.lastPathComponent)  •  \(fmtTime(clipDuration(url)))"
+        selectedLabel.stringValue = "Selected: \(url.lastPathComponent)"
+        let item = AVPlayerItem(url: url)
+        if let p = player {
+            p.replaceCurrentItem(with: item)
+        } else {
+            player = AVPlayer(playerItem: item)
+            playerView.player = player
+            timeObserver = player?.addPeriodicTimeObserver(
+                forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
+                queue: .main) { [weak self] time in
+                guard let self = self else { return }
+                let t = CMTimeGetSeconds(time)
+                let dur = max(0.1, self.currentDuration())
+                self.timeLabel.stringValue = "\(fmtTime(t)) / \(fmtTime(dur))"
+                self.scrub.doubleValue = min(1, t / dur)
+                self.timeline.playhead = t
+                self.timeline.needsDisplay = true
+            }
+        }
+        timeline.playhead = 0
+        syncTimeline()
+        // Real programme RMS for the audio meters (short clips only).
+        if clipDuration(url) <= 300 {
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let levels = scanLevels(AVURLAsset(url: url))
+                let db = levels.rms > 0 ? 20 * log10(levels.rms) : -60
+                DispatchQueue.main.async {
+                    self?.meter.levelDB = db
+                    self?.meter.needsDisplay = true
+                }
+            }
+        }
+    }
+    func currentDuration() -> Double {
+        guard let item = player?.currentItem else { return 0 }
+        let d = CMTimeGetSeconds(item.duration)
+        return d.isFinite ? d : 0
+    }
+    func syncTimeline() {
+        timeline.clipNames = timelineClips.map { $0.lastPathComponent }
+        timeline.clipDurations = timelineClips.map { clipDuration($0) }
+        timeline.hasVoiceover = !voiceoverField.stringValue.isEmpty
+        timeline.needsDisplay = true
+    }
+    @objc func addToTimeline() {
+        guard let clip = sourceClip else { log("Select a clip in Project first."); return }
+        timelineClips.append(clip)
+        timeline.selected = timelineClips.count - 1
+        syncTimeline()
+        log("added to V1: \(clip.lastPathComponent) (\(timelineClips.count) clips)")
+    }
+    // MARK: Transport
+    @objc func playPause() {
+        guard let p = player else { return }
+        if p.rate == 0 { p.play(); playBtn.title = "⏸  Pause" }
+        else { p.pause(); playBtn.title = "▶  Play" }
+    }
+    func seek(to t: Double) {
+        player?.seek(to: CMTime(seconds: t, preferredTimescale: 600))
+        timeline.playhead = t; timeline.needsDisplay = true
+    }
+    @objc func seekBack() { seek(to: max(0, timeline.playhead - 5)) }
+    @objc func seekForward() { seek(to: timeline.playhead + 5) }
+    @objc func scrubChanged() { seek(to: scrub.doubleValue * currentDuration()) }
+    @objc func headerChanged() {
+        programHeader.stringValue = headerField.stringValue
+            .replacingOccurrences(of: "\\n", with: "\n")
+    }
+    @objc func workspaceClicked(_ sender: NSButton) {
+        let name = sender.title
+        rightTitle.stringValue = name == "Editing" ? "EFFECT CONTROLS"
+            : "\(name.uppercased())  •  EFFECT CONTROLS"
+        log("workspace: \(name)")
+    }
+    @objc func toolClicked(_ sender: NSButton) {
+        switch sender.title {
+        case "Split at playhead":
+            endField.stringValue = String(format: "%.1f", timeline.playhead)
+            log("split point set: out = \(endField.stringValue)s (render trims there)")
+        case "Trim In":
+            startField.stringValue = String(format: "%.1f", timeline.playhead)
+            log("trim in = \(startField.stringValue)s")
+        case "Trim Out":
+            endField.stringValue = String(format: "%.1f", timeline.playhead)
+            log("trim out = \(endField.stringValue)s")
+        case "Remove clip":
+            if !timelineClips.isEmpty {
+                let removed = timelineClips.removeLast()
+                syncTimeline(); log("removed from V1: \(removed.lastPathComponent)")
+            }
+        case "Privacy blur":
+            if blurField.stringValue.isEmpty {
+                blurField.stringValue = "0:\(Int(max(1, timeline.playhead)))"
+            }
+            log("privacy blur: \(blurField.stringValue) (edit START:END in Effect Controls)")
+        default:
+            log("cover + QA frames are written on every render.")
+        }
     }
     @objc func renderClicked() {
-        guard !recordings.isEmpty,
-              recordingPopup.indexOfSelectedItem < recordings.count else {
-            log("No recording selected."); return
-        }
-        let input = recordings[recordingPopup.indexOfSelectedItem]
+        let clips = timelineClips.isEmpty
+            ? (sourceClip.map { [$0] } ?? []) : timelineClips
+        guard !clips.isEmpty else { log("No clip on the timeline."); return }
         let start = Double(startField.stringValue) ?? 0
         let end = Double(endField.stringValue)
         var blurs: [BlurSpec]? = nil
@@ -1047,8 +1565,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let stamp = ISO8601DateFormatter().string(from: Date())
             .replacingOccurrences(of: ":", with: "-")
         let outDir = RECORDINGS_DIR.appendingPathComponent("ForgeCut/out-\(stamp)")
+        let inputs = clips.enumerated().map { i, url in
+            InputSpec(path: url.path, start: i == 0 ? start : 0,
+                      end: i == 0 ? end : nil)
+        }
         let job = Job(
-            inputs: [InputSpec(path: input.path, start: start, end: end)],
+            inputs: inputs,
             output: outDir.appendingPathComponent("forgecut.mp4").path,
             header: headerField.stringValue, eyebrow: nil, footer: nil,
             srt: srtField.stringValue.isEmpty ? nil : srtField.stringValue,
@@ -1057,7 +1579,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 path: voPath, mode: voModePopup.titleOfSelectedItem,
                 volume: 1, originalVolume: 0.25),
             coverTime: 1, qaCount: 6, transcript: true, captionLine: nil)
-        log("rendering \(input.lastPathComponent) …")
+        log("exporting \(clips.count) clip(s) 1080×1920 …")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             if let result = render(job: job) {
                 self?.log("DONE: \(result.output.path)")
@@ -1074,6 +1596,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.global().async { [weak self] in
             let r = checkUpdate(apply: true)
             self?.log("update: \(jsonString(r))")
+            if (r["status"] as? String) == "updated" {
+                self?.log("update applied — restarting ForgeCut…")
+                DispatchQueue.main.async { restartSelf() }
+            }
         }
     }
     @objc func restartClicked() {
@@ -1083,12 +1609,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func about() {
         let alert = NSAlert()
         alert.messageText = "ForgeCut v\(FC_VERSION) (build \(FC_BUILD))"
-        alert.informativeText = "ForgeAdda's own Mac video editor. Local files only, "
-            + "black ink/lime template, header y=300, complete-sentence captions, "
-            + "privacy blur, voiceover, cover + QA contact sheet, 1080×1920 export."
+        alert.informativeText = "ForgeAdda's own Mac video editor. Premiere-style "
+            + "workspace (Project/Source, Program Monitor, Effect Controls, "
+            + "multi-track Timeline, Audio Meters) with CapCut-style tools. "
+            + "Local files only, black ink/lime template, header y=300, "
+            + "complete-sentence captions, privacy blur, voiceover, "
+            + "cover + QA contact sheet, 1080×1920 export."
         alert.runModal()
     }
 }
+
 
 // MARK: - CLI entry
 let args = Array(CommandLine.arguments.dropFirst())
