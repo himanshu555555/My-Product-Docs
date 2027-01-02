@@ -19,8 +19,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.scrollstopper.aria-overlay</string>
 <key>CFBundleExecutable</key><string>Glide</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>3.0.7</string>
-<key>CFBundleVersion</key><string>65</string>
+<key>CFBundleShortVersionString</key><string>3.0.8</string>
+<key>CFBundleVersion</key><string>66</string>
 <key>CFBundleIconFile</key><string>Glide</string>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>LSUIElement</key><true/>
