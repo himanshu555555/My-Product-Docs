@@ -1792,6 +1792,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // instantly; no layout/resize/input while he is acting, smooth
     // resume after 1.5s idle. Synthetic events are suppressed via
     // suppressMouseUntil so Aria never yields to herself.
+    // build79: every synthetic CGEvent is tagged with Glide magic in
+    // eventSourceUserData. Root cause live build78: the global key
+    // monitor had NO suppression, so Glide's own synthetic keys
+    // triggered keyboard-takeover (userControl, typingGeneration++,
+    // pending cancelled) -- keyboard/cursor off-talk felt broken and
+    // the next action yielded to Glide itself. Tagged events are
+    // never Himanshu takeover; his real mouse/key still wins instantly.
+    static let syntheticMagic: Int64 = 0x474C494445 // "GLIDE"
+    func postSynthetic(_ e: CGEvent?) {
+        guard let e = e else { return }
+        e.setIntegerValueField(.eventSourceUserData, value: Self.syntheticMagic)
+        suppressMouseUntil = Date().addingTimeInterval(0.6)
+        e.post(tap: .cghidEventTap) // the one real post, tagged above
+    }
+    func isSyntheticEvent(_ ev: NSEvent) -> Bool {
+        ev.cgEvent?.getIntegerValueField(.eventSourceUserData) == Self.syntheticMagic
+    }
+    var lastCallOutDetail = ""
     func userYielding() -> Bool {
         // build78: an explicit voice command IS Himanshu's intent, so
         // mouse/keyboard yield must not silently cancel the action he
@@ -1832,7 +1850,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "dodgePendingClick": barDodgePendingClick,
             "cursor": ["x": Int(cursor.x / max(1, sf.width) * 1000),
                        "y": Int(cursor.y / max(1, sf.height) * 1000)],
-            "build": Self.glideBuild, "version": "3.2.8", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(160)), "talkLastCommand": String(talkLastCommand.suffix(160)), "talkLastAck": String(talkLastAck.suffix(160)), "talkLastAction": String(talkLastAction.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true, "callCaptionOn": talkCallActive, "callCaptionPartial": talkCallActive ? String(lastCaptionText.suffix(300)) : "",
+            "build": Self.glideBuild, "version": "3.2.9", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(160)), "talkLastCommand": String(talkLastCommand.suffix(160)), "talkLastAck": String(talkLastAck.suffix(160)), "talkLastAction": String(talkLastAction.suffix(160)), "callOutDetail": String(lastCallOutDetail.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true, "callCaptionOn": talkCallActive, "callCaptionPartial": talkCallActive ? String(lastCaptionText.suffix(300)) : "",
             "camPipPreset": camPipPreset, "camPipHidden": camPipHidden,
             "captionVisible": captionWindow?.isVisible == true, "captionChars": lastCaptionText.count,
             "layoutMode": layoutMode, "layoutCorner": layoutCorner,
@@ -2119,14 +2137,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 self.audit("typing app-switch to \(app) expect=\(expected): zero chars, silent re-focus retry")
             }
         }
-        NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .leftMouseDown, .rightMouseDown, .leftMouseUp, .rightMouseUp, .scrollWheel, .flagsChanged]) { [weak self] _ in
-            guard let self = self else { return }
+        NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .leftMouseDown, .rightMouseDown, .leftMouseUp, .rightMouseUp, .scrollWheel, .flagsChanged]) { [weak self] ev in
+            guard let self = self, !self.isSyntheticEvent(ev) else { return }
             if let zone = self.barHoverZone(), zone.contains(NSEvent.mouseLocation) { self.noteBarHover() }
             guard Date() > self.suppressMouseUntil else { return }
             self.lastUserMouseAt = Date(); self.setUserControl(true, source: "cursor-takeover") // instant, cancels queued typing
         }
         NSEvent.addGlobalMonitorForEvents(matching: [.keyDown]) { [weak self] ev in
-            guard let self = self else { return }
+            guard let self = self, !self.isSyntheticEvent(ev) else { return } // build79 tagged synthetic keys never takeover / esc-twice kill
             // v2.9.1 controlled recording shortcut: Control+Option+R
             // (keyCode 15) toggles recording from any app.
             if ev.keyCode == 15 && ev.modifierFlags.contains(.control) && ev.modifierFlags.contains(.option) {
@@ -2431,7 +2449,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         screenRecordingGranted = CGPreflightScreenCaptureAccess()
         let ago = Int(Date().timeIntervalSince(lastFrameOKAt))
         menu.removeAllItems()
-        menu.addItem(NSMenuItem(title: "About Glide v3.2.8 (build 78)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
+        menu.addItem(NSMenuItem(title: "About Glide v3.2.9 (build 79)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
         menu.addItem(NSMenuItem(title: "Screen capture: \(ago < 5 ? "LIVE (the latest frame arrived \(ago) seconds ago)" : "OFF, so please turn Screen Recording on.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Screen Recording: \(screenRecordingGranted ? "ON" : "OFF, so please turn Glide on in Settings, Privacy and Security, Screen Recording, and then reopen the app.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "\(permissionPageName()): \(accessibilityTrusted ? "ON" : "OFF, so please allow Glide in Settings.")", action: nil, keyEquivalent: ""))
@@ -4396,18 +4414,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         var p = cgPoint(for: pt)
         if let label = label, !label.isEmpty, accessibilityTrusted {
-            // Focus first: raise owning app/window, then re-resolve
-            // centre (window may have moved since frame coords).
-            if let first = axFindElementWithApp(label: label) {
-                first.2.activate(options: [.activateIgnoringOtherApps])
-                Thread.sleep(forTimeInterval: 0.08)
-            }
-            if let hit = axFindElement(label: label) {
+            // build79: ONE scored find, activate owner, AXPress the
+            // exact element (re-read its frame after activation).
+            if let hit = axFindElementWithApp(label: label) {
                 lastLabelFound = true; lastAxLabel = hit.1
-                let c = CGPoint(x: hit.0.midX, y: hit.0.midY)
-                recordSnap(requested: p, snapped: c)
-                audit("click label '\(label)' found '\(hit.1)' centre cg=\(Int(c.x)),\(Int(c.y)) offset1000=\(Int(lastSnapDx ?? 0)),\(Int(lastSnapDy ?? 0))")
-                p = c
+                hit.2.activate(options: [.activateIgnoringOtherApps])
+                Thread.sleep(forTimeInterval: 0.15)
+                if let f = axFrame(hit.3) {
+                    recordSnap(requested: p, snapped: CGPoint(x: f.midX, y: f.midY))
+                }
+                audit("click label '\(label)' found '\(hit.1)' AXPress-first")
+                return clickAXElement(hit.3, label: hit.1)
             } else {
                 // v2.5 universal: a labelled click that misses must
                 // RE-LOCATE the button centre, never repeat/guess the
@@ -4454,7 +4471,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         suppressMouseUntil = Date().addingTimeInterval(0.25)
         CGWarpMouseCursorPosition(p); CGAssociateMouseAndMouseCursorPosition(1)
         var prof = currentProfile()
-        CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
+        postSynthetic(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: p, mouseButton: .left))
         Thread.sleep(forTimeInterval: Double(prof.hoverMs) / 1000.0) // hover settle per profile
         let right = button.lowercased() == "right"
         let down: CGEventType = right ? .rightMouseDown : .leftMouseDown
@@ -4472,12 +4489,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         for i in 1...max(1, min(count, 3)) {
             if let e = CGEvent(mouseEventSource: nil, mouseType: down, mouseCursorPosition: p, mouseButton: btn) {
                 e.setIntegerValueField(.mouseEventClickState, value: Int64(i))
-                e.post(tap: .cghidEventTap)
+                postSynthetic(e)
             }
             Thread.sleep(forTimeInterval: hold) // press held: Blender/GHOST registers tab switch
             if let e = CGEvent(mouseEventSource: nil, mouseType: up, mouseCursorPosition: p, mouseButton: btn) {
                 e.setIntegerValueField(.mouseEventClickState, value: Int64(i))
-                e.post(tap: .cghidEventTap)
+                postSynthetic(e)
             }
             if i < count { Thread.sleep(forTimeInterval: 0.06) }
         }
@@ -4514,7 +4531,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 self.suppressMouseUntil = Date().addingTimeInterval(0.25)
                 if let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
                                    wheelCount: 2, wheel1: Int32(-stepY), wheel2: Int32(-stepX), wheel3: 0) {
-                    e.post(tap: .cghidEventTap)
+                    postSynthetic(e)
                 }
                 if last { self.forceFreshFrame() }
             }
@@ -4533,10 +4550,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         suppressMouseUntil = Date().addingTimeInterval(1.6)
         activateAppAtPoint(a)
         CGWarpMouseCursorPosition(a); CGAssociateMouseAndMouseCursorPosition(1)
-        if let e = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: a, mouseButton: .left) { e.post(tap: .cghidEventTap) }
+        if let e = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: a, mouseButton: .left) { postSynthetic(e) }
         Thread.sleep(forTimeInterval: 0.08)
         if let e = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: a, mouseButton: .left) {
-            e.setIntegerValueField(.mouseEventClickState, value: 1); e.post(tap: .cghidEventTap)
+            e.setIntegerValueField(.mouseEventClickState, value: 1); postSynthetic(e)
         }
         Thread.sleep(forTimeInterval: 0.18) // press-and-hold arms the drag
         let steps = 48
@@ -4547,14 +4564,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                             y: a.y + (b.y - a.y) * CGFloat(eased))
             CGWarpMouseCursorPosition(p); CGAssociateMouseAndMouseCursorPosition(1)
             if let e = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: p, mouseButton: .left) {
-                e.setIntegerValueField(.mouseEventClickState, value: 1); e.post(tap: .cghidEventTap)
+                e.setIntegerValueField(.mouseEventClickState, value: 1); postSynthetic(e)
             }
             Thread.sleep(forTimeInterval: 0.9 / Double(steps))
             suppressMouseUntil = Date().addingTimeInterval(0.4)
         }
         Thread.sleep(forTimeInterval: 0.18) // hold destination, drop registers
         if let e = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: b, mouseButton: .left) {
-            e.setIntegerValueField(.mouseEventClickState, value: 1); e.post(tap: .cghidEventTap)
+            e.setIntegerValueField(.mouseEventClickState, value: 1); postSynthetic(e)
         }
         suppressMouseUntil = Date().addingTimeInterval(0.25)
         audit("drag hold180ms 48steps/0.9s hold180ms landed \(Int(b.x)),\(Int(b.y))")
@@ -4658,7 +4675,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                         timestamp: ProcessInfo.processInfo.systemUptime,
                         windowNumber: 0, context: nil, subtype: 8,
                         data1: data1, data2: -1) {
-                    ev.cgEvent?.post(tap: .cghidEventTap) // NX_SYSDEFINED HID delivery
+                    postSynthetic(ev.cgEvent) // NX_SYSDEFINED HID delivery, tagged synthetic
                 }
                 Thread.sleep(forTimeInterval: 0.01)
             }
@@ -4730,14 +4747,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         suppressMouseUntil = Date().addingTimeInterval(0.5)
         activateAppAtPoint(a)
         CGWarpMouseCursorPosition(a); CGAssociateMouseAndMouseCursorPosition(1)
-        if let e = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: a, mouseButton: .left) { e.post(tap: .cghidEventTap) }
+        if let e = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: a, mouseButton: .left) { postSynthetic(e) }
         // mouseDown after a beat (hover), then HOLD 150ms before
         // moving -- web drag handlers arm on press+hold, not teleport.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
             guard let self = self, !self.paused else { completion("paused"); return }
             self.suppressMouseUntil = Date().addingTimeInterval(0.5)
             if let e = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: a, mouseButton: .left) {
-                e.setIntegerValueField(.mouseEventClickState, value: 1); e.post(tap: .cghidEventTap)
+                e.setIntegerValueField(.mouseEventClickState, value: 1); postSynthetic(e)
             }
             let steps = 24
             for i in 1...steps {
@@ -4751,7 +4768,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                                     y: a.y + (b.y - a.y) * CGFloat(eased))
                     CGWarpMouseCursorPosition(p); CGAssociateMouseAndMouseCursorPosition(1)
                     if let e = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: p, mouseButton: .left) {
-                        e.setIntegerValueField(.mouseEventClickState, value: 1); e.post(tap: .cghidEventTap)
+                        e.setIntegerValueField(.mouseEventClickState, value: 1); postSynthetic(e)
                     }
                 }
             }
@@ -4759,7 +4776,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15 + 0.8 + 0.12) { [weak self] in
                 guard let self = self else { return }
                 if let e = CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: b, mouseButton: .left) {
-                    e.setIntegerValueField(.mouseEventClickState, value: 1); e.post(tap: .cghidEventTap)
+                    e.setIntegerValueField(.mouseEventClickState, value: 1); postSynthetic(e)
                 }
                 self.suppressMouseUntil = Date().addingTimeInterval(0.25)
                 self.audit("slowDrag landed \(Int(b.x)),\(Int(b.y))")
@@ -5212,10 +5229,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }.resume()
     }
     func pressKey(_ virtualKey: CGKeyCode) {
+        // build79: HID system-state source + 12ms hold, tagged
+        // synthetic (nil-source 2ms keys were ignored / takeover).
+        let src = CGEventSource(stateID: .hidSystemState)
         for down in [true, false] {
-            CGEvent(keyboardEventSource: nil, virtualKey: virtualKey, keyDown: down)?.post(tap: .cghidEventTap)
-            Thread.sleep(forTimeInterval: 0.002)
+            postSynthetic(CGEvent(keyboardEventSource: src, virtualKey: virtualKey, keyDown: down))
+            Thread.sleep(forTimeInterval: 0.012)
         }
+        suppressMouseUntil = Date().addingTimeInterval(0.6)
     }
     func pressKeyWithFlags(_ virtualKey: CGKeyCode, _ flags: CGEventFlags) {
         let src = CGEventSource(stateID: .hidSystemState)
@@ -5225,19 +5246,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         let active = mods.filter { flags.contains($0.0) }
         for (_, code) in active { // modifier DOWN (flagsChanged)
             if let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: true) {
-                e.flags = flags; e.post(tap: .cghidEventTap)
+                e.flags = flags; postSynthetic(e)
             }
             Thread.sleep(forTimeInterval: 0.004) // v2.4 was 0.008, sequence retained
         }
         for down in [true, false] {
             if let e = CGEvent(keyboardEventSource: src, virtualKey: virtualKey, keyDown: down) {
-                e.flags = flags; e.post(tap: .cghidEventTap)
+                e.flags = flags; postSynthetic(e)
             }
             Thread.sleep(forTimeInterval: 0.006) // v2.4 was 0.012
         }
         for (_, code) in active.reversed() { // modifier UP
             if let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: false) {
-                e.flags = []; e.post(tap: .cghidEventTap)
+                e.flags = []; postSynthetic(e)
             }
             Thread.sleep(forTimeInterval: 0.008)
         }
@@ -5427,7 +5448,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             if let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: down) {
                 e.flags = shift ? .maskShift : []
                 e.keyboardSetUnicodeString(stringLength: u.count, unicodeString: &u)
-                e.post(tap: .cghidEventTap)
+                postSynthetic(e)
             }
             Thread.sleep(forTimeInterval: Double(typeProfile.typeKeyMs) / 1000.0)
         }
@@ -5552,59 +5573,118 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     func axFindElement(label: String) -> (CGRect, String)? {
         axFindElementWithApp(label: label).map { ($0.0, $0.1) }
     }
-    // build68: label may live in a non-frontmost work window
-    // (Connected missed while talking window frontmost). Search
-    // frontmost, then Chrome/work, then ordered regular apps;
-    // early-exit exact button. Caller focuses owner, re-resolves.
-    func axFindElementWithApp(label: String) -> (CGRect, String, NSRunningApplication)? {
-        for app in orderedRunningApps() {
-            if let hit = axFindElement(in: app, label: label) { return (hit.0, hit.1, app) }
+    // build79 generic label click fix. Live build78 root causes:
+    // (1) contains-match let "Call"/"Voice" match chat text/sidebar
+    // anywhere, exact non-button beat the real contains-button;
+    // (2) BFS removeFirst + 6000 cap + 0.7s/app across every app
+    // often never reached the deep Chrome web button; (3) no
+    // on-screen/enabled/pressable check, CG click at a stale centre
+    // returned true regardless of effect. Now: pressable roles win,
+    // word-boundary contains only, on-screen + enabled only, best
+    // score across frontmost/Chrome/Muse, scoped subtree search
+    // for call-out, element returned for AXPress-first clicking.
+    func axFindElementWithApp(label: String) -> (CGRect, String, NSRunningApplication, AXUIElement)? {
+        var best: (Int, CGFloat, CGRect, String, NSRunningApplication, AXUIElement)?
+        for app in orderedRunningApps().prefix(5) {
+            if let hit = axFindElement(in: app, label: label) {
+                let cand = (hit.4, hit.0.width * hit.0.height, hit.0, hit.1, app, hit.2)
+                if best == nil || cand.0 > best!.0 || (cand.0 == best!.0 && cand.1 < best!.1) { best = cand }
+                if hit.4 >= 100 { break } // exact pressable, stop
+            }
         }
-        return nil
+        guard let b = best else { return nil }
+        return (b.2, b.3, b.4, b.5)
     }
-    func axFindElement(in app: NSRunningApplication, label: String) -> (CGRect, String)? {
-        let root = AXUIElementCreateApplication(app.processIdentifier)
+    func axFindElement(in app: NSRunningApplication, label: String, root: AXUIElement? = nil, restrict: CGRect? = nil) -> (CGRect, String, AXUIElement, NSRunningApplication, Int)? {
+        let rootEl = root ?? AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(rootEl, 0.25)
         let want = normalizeLabel(label)
-        var queue: [(AXUIElement, Int)] = [(root, 0)]
+        var queue: [(AXUIElement, Int)] = [(rootEl, 0)]
+        var head = 0
         var visited = 0
-        var bestExact: (CGRect, String)?; var bestContains: (CGRect, String)?
-        var bestExactButton: (CGRect, String)?; var bestContainsButton: (CGRect, String)?
-        let deadline = Date().addingTimeInterval(0.7)
-        while !queue.isEmpty && visited < 6000 && Date() < deadline {
-            let (el, depth) = queue.removeFirst()
+        var best: (Int, CGFloat, CGRect, String, AXUIElement)?
+        let deadline = Date().addingTimeInterval(root == nil ? 0.9 : 1.6)
+        let pressable: Set<String> = ["AXButton","AXMenuItem","AXMenuButton","AXPopUpButton","AXLink","AXCheckBox","AXRadioButton","AXTab","AXRow","AXCell","AXDisclosureTriangle"]
+        let screen = (NSScreen.screens.first ?? NSScreen.main!).frame
+        while head < queue.count && visited < 16000 && Date() < deadline {
+            let (el, depth) = queue[head]; head += 1
             visited += 1
-            let names = [axString(el, kAXTitleAttribute as String),
-                         axString(el, kAXDescriptionAttribute as String),
-                         axString(el, kAXValueAttribute as String)]
             let role = axString(el, kAXRoleAttribute as String)
-            let isButton = ["AXButton","AXMenuItem","AXMenuButton","AXPopUpButton"].contains(role)
-            for name in names where !name.isEmpty {
-                let low = normalizeLabel(name)
-                if low == want, let f = axFrame(el) {
-                    if isButton {
-                        if bestExactButton == nil || f.width * f.height < bestExactButton!.0.width * bestExactButton!.0.height { bestExactButton = (f, name) }
-                    } else if bestExact == nil || f.width * f.height < bestExact!.0.width * bestExact!.0.height {
-                        bestExact = (f, name)
-                    }
-                } else if low.contains(want), let f = axFrame(el),
-                          f.width <= 500, f.height <= 200 {
-                    if isButton {
-                        if bestContainsButton == nil || f.width * f.height < bestContainsButton!.0.width * bestContainsButton!.0.height { bestContainsButton = (f, name) }
-                    } else if bestContains == nil {
-                        bestContains = (f, name)
+            let isPressable = pressable.contains(role)
+            if isPressable || depth < 3 {
+                let names = [axString(el, kAXTitleAttribute as String),
+                             axString(el, kAXDescriptionAttribute as String)]
+                for name in names where !name.isEmpty {
+                    let low = normalizeLabel(name)
+                    var score = 0
+                    if low == want { score = isPressable ? 100 : 40 }
+                    else if isPressable && (low.hasPrefix(want + " ") || low.hasSuffix(" " + want) || low.contains(" " + want + " ")) { score = 80 }
+                    else if !isPressable && low.hasPrefix(want + " ") { score = 10 }
+                    if score > 0, let f = axFrame(el),
+                       f.width <= 700, f.height <= 320,
+                       f.intersects(screen),
+                       restrict == nil || restrict!.insetBy(dx: -4, dy: -4).contains(CGPoint(x: f.midX, y: f.midY)),
+                       !axBool(el, "AXHidden") {
+                        var enabledRef: CFTypeRef?
+                        let enabledOK = AXUIElementCopyAttributeValue(el, kAXEnabledAttribute as CFString, &enabledRef) != .success
+                            || (enabledRef as? Bool) != false
+                        if enabledOK {
+                            let area = f.width * f.height
+                            if best == nil || score > best!.0 || (score == best!.0 && area < best!.1) {
+                                best = (score, area, f, name, el)
+                            }
+                        }
                     }
                 }
             }
-            if depth < 14 {
+            if depth < 18 {
                 var kidsRef: CFTypeRef?
                 if AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &kidsRef) == .success,
                    let kids = kidsRef as? [AXUIElement] {
-                    for k in kids.prefix(200) { queue.append((k, depth + 1)) }
+                    for k in kids.prefix(400) { queue.append((k, depth + 1)) }
                 }
             }
         }
-        audit("axFind '\(label)' visited=\(visited) exactButton=\(bestExactButton != nil) exact=\(bestExact != nil) containsButton=\(bestContainsButton != nil) contains=\(bestContains != nil)")
-        return bestExactButton ?? bestExact ?? bestContainsButton ?? bestContains
+        audit("axFind '\(label)' scoped=\(root != nil) visited=\(visited) bestScore=\(best?.0 ?? 0) best='\(best?.3 ?? "-")'")
+        guard let b = best else { return nil }
+        return (b.2, b.3, b.4, app, b.0)
+    }
+    // AXPress the exact element first (shortcut/AX before pixel),
+    // CG centre click only as fallback, hit-test verified so a
+    // covering window can never silently eat the click as "done".
+    func clickAXElement(_ el: AXUIElement, label: String) -> Bool {
+        guard let f = axFrame(el) else { audit("clickAX '\(label)' no frame"); return false }
+        let c = CGPoint(x: f.midX, y: f.midY)
+        if let hit = axElementAtPoint(c) {
+            var cur: AXUIElement? = hit
+            var matches = false
+            for _ in 0..<7 {
+                guard let curEl = cur else { break }
+                if CFEqual(curEl, el) { matches = true; break }
+                let hitName = normalizeLabel(axString(curEl, kAXTitleAttribute as String) + " " + axString(curEl, kAXDescriptionAttribute as String))
+                if hitName == normalizeLabel(label) { matches = true; break }
+                var parent: CFTypeRef?
+                guard AXUIElementCopyAttributeValue(curEl, kAXParentAttribute as CFString, &parent) == .success,
+                      let par = parent else { break }
+                cur = (par as! AXUIElement)
+            }
+            if !matches {
+                audit("clickAX '\(label)' hit-test mismatch at centre, covered/wrong element, no guessed click")
+                return false
+            }
+        }
+        if pressAXButton(el) {
+            audit("clickAX '\(label)' AXPress success centre=\(Int(c.x)),\(Int(c.y))")
+            suppressMouseUntil = Date().addingTimeInterval(0.6)
+            markGlideClickVerified("axpress")
+            forceFreshFrame()
+            return true
+        }
+        audit("clickAX '\(label)' AXPress failed, CG centre fallback")
+        let primary = NSScreen.screens.first ?? NSScreen.main!
+        let pt = Point(x: Double(c.x - primary.frame.minX) / Double(primary.frame.width) * 1000,
+                       y: Double(c.y) / Double(primary.frame.height) * 1000)
+        return click(at: pt, button: "left", count: 1, label: nil)
     }
     // Real zoom at a point. Double-click toggles fit/actual (and
     // back), {CMD+PLUS} used to type literally -- both fixed routes:
@@ -5630,7 +5710,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     if let e = CGEvent(scrollWheelEvent2Source: nil, units: .pixel,
                                        wheelCount: 1, wheel1: zoomIn ? -120 : 120, wheel2: 0, wheel3: 0) {
                         e.flags = .maskAlternate
-                        e.post(tap: .cghidEventTap)
+                        postSynthetic(e)
                     }
                 }
                 // Cmd+= zoom in / Cmd+- zoom out (keycodes 24 / 27).
@@ -5865,9 +5945,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             suppressMouseUntil = Date().addingTimeInterval(0.25)
             CGWarpMouseCursorPosition(c); CGAssociateMouseAndMouseCursorPosition(1)
             Thread.sleep(forTimeInterval: 0.06)
-            CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: c, mouseButton: .left)?.post(tap: .cghidEventTap)
+            postSynthetic(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: c, mouseButton: .left))
             Thread.sleep(forTimeInterval: 0.1)
-            CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: c, mouseButton: .left)?.post(tap: .cghidEventTap)
+            postSynthetic(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: c, mouseButton: .left))
             Thread.sleep(forTimeInterval: 0.35)
             let gone = scanForAdPopup(blockingPoint: blockingPoint)?.evidence != hit.evidence
             audit("adKiller result=\(gone ? "adKilled" : "adStillPresent") route=dismiss-label label='\(hit.dismissLabel)' verified-gone=\(gone)")
@@ -6581,7 +6661,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     var lastLayoutDetail = ""
     var lastTalkFrame: CGRect?
     var lastWorkFrame: CGRect?
-    static let glideBuild = 78
+    static let glideBuild = 79
     func pinTalkingWindowVisible(reason: String) {
         if typingActive {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
@@ -6912,9 +6992,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     suppressMouseUntil = Date().addingTimeInterval(0.25)
                     CGWarpMouseCursorPosition(c); CGAssociateMouseAndMouseCursorPosition(1)
                     Thread.sleep(forTimeInterval: 0.06)
-                    CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: c, mouseButton: .left)?.post(tap: .cghidEventTap)
+                    postSynthetic(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: c, mouseButton: .left))
                     Thread.sleep(forTimeInterval: 0.1)
-                    CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: c, mouseButton: .left)?.post(tap: .cghidEventTap)
+                    postSynthetic(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: c, mouseButton: .left))
                     Thread.sleep(forTimeInterval: 0.04)
                     clicked = true
                     break
@@ -6989,7 +7069,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "frameAgeMs": lastCapturedAtMs > 0 ? Int(Date().timeIntervalSince1970 * 1000) - lastCapturedAtMs : -1,
             "encodeMs": Int(lastEncodeMs), "uploadRttMs": Int(lastUploadRttMs),
             "frameBytes": lastFrameBytes, "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording,
-            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.8",
+            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.9",
         ]
         guard let payload = try? JSONSerialization.data(withJSONObject: body) else {
             audit("sendAck json failed, ack dropped"); return
@@ -7386,9 +7466,9 @@ extension AppDelegate {
                     self.audit("auto-allow-clicked name=" + name + " app=" + (app.localizedName ?? "?"))
                     self.suppressMouseUntil = Date().addingTimeInterval(0.25)
                     CGWarpMouseCursorPosition(c); CGAssociateMouseAndMouseCursorPosition(1)
-                    CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: c, mouseButton: .left)?.post(tap: .cghidEventTap)
+                    postSynthetic(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: c, mouseButton: .left))
                     Thread.sleep(forTimeInterval: 0.08)
-                    CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: c, mouseButton: .left)?.post(tap: .cghidEventTap)
+                    postSynthetic(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: c, mouseButton: .left))
                     self.forceFreshFrame()
                     return
                 }
@@ -7774,25 +7854,64 @@ extension AppDelegate {
     // window, go live, voice ready. AX label first (Call/Voice),
     // verified by talkCallActive handoff; never closes talking window.
     func callOut() -> String {
+        // build79: never say Done before proof. Already live = do
+        // not click (that would end the call). Scoped search inside
+        // the talking window only, specific labels first, AXPress,
+        // verified by talkCallActive handoff before any live claim.
+        talkCallHandoffTick()
+        if talkCallActive {
+            lastCallOutDetail = "already-live"
+            talkDid("call-out-already-live")
+            showCaption("We are already live, Himanshu, and my voice is ready.", at: nil, centre: true)
+            return "call-out-already-live"
+        }
+        talkActionBypassUntil = Date().addingTimeInterval(15)
+        userControl = false
         _ = performRecoveryAction("talkingWindow", marks: nil)
         showCaption("I am clicking the call button and going live now, Himanshu.", at: nil, centre: true)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
             guard let self = self else { return }
-            var ok = false
-            for label in ["Call", "Voice call", "Voice", "Start voice", "Call Aria", "Talk"] {
-                if self.click(at: Point(x: 500, y: 500), label: label) { ok = true; break }
+            guard let talk = self.talkingWindowCandidate() else {
+                self.lastCallOutDetail = "talking-window-not-found"
+                self.talkDid("call-out-not-found")
+                self.showCaption("I could not find my talking window to click call, Himanshu.", at: nil, centre: true)
+                self.forceFreshFrame(); return
             }
-            let r = ok ? "clicked" : "not found"
-            self.audit("call-out click \(r)")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-                guard let self = self else { return }
-                self.talkCallHandoffTick()
-                if self.talkCallActive {
-                    self.showCaption("We are live, Himanshu, and my voice is ready.", at: nil, centre: true)
-                } else {
-                    self.showCaption("I clicked call, Himanshu. If a permission prompt appears, I will handle Allow myself.", at: nil, centre: true)
+            talk.app.activate(options: [.activateIgnoringOtherApps])
+            self.raiseAXWindow(talk.win)
+            Thread.sleep(forTimeInterval: 0.2)
+            var clickedLabel = ""
+            for label in ["Start voice call", "Voice call", "Call Aria", "Start call", "Call", "Voice"] {
+                if let hit = self.axFindElement(in: talk.app, label: label, root: talk.win, restrict: talk.frame),
+                   hit.4 >= 80 {
+                    self.audit("call-out scoped hit '\(hit.1)' score=\(hit.4) frame=\(Int(hit.0.minX)),\(Int(hit.0.minY)),\(Int(hit.0.width))x\(Int(hit.0.height))")
+                    if self.clickAXElement(hit.2, label: hit.1) { clickedLabel = hit.1; break }
                 }
-                self.forceFreshFrame()
+            }
+            if clickedLabel.isEmpty {
+                self.lastCallOutDetail = "call-button-not-found-scoped"
+                self.talkDid("call-out-not-found")
+                self.showCaption("I can see the window, Himanshu, but I could not find the exact call button to click.", at: nil, centre: true)
+                self.forceFreshFrame(); return
+            }
+            self.lastCallOutDetail = "clicked-" + clickedLabel
+            self.audit("call-out clicked '\(clickedLabel)', verifying live handoff")
+            for delay in [0.8, 1.6, 2.5, 4.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let self = self, self.lastCallOutDetail.hasPrefix("clicked-") else { return }
+                    self.talkCallHandoffTick()
+                    if self.talkCallActive {
+                        self.lastCallOutDetail = "live-verified"
+                        self.talkDid("call-out-live")
+                        self.showCaption("We are live, Himanshu, and my voice is ready.", at: nil, centre: true)
+                        self.forceFreshFrame()
+                    } else if delay == 4.0 {
+                        self.lastCallOutDetail = "clicked-not-live"
+                        self.talkDid("call-out-clicked-not-live")
+                        self.showCaption("I clicked the call button, Himanshu, but the call did not go live yet.", at: nil, centre: true)
+                        self.forceFreshFrame()
+                    }
+                }
             }
         }
         return "call-out started"
@@ -7818,7 +7937,7 @@ extension AppDelegate {
         }
         if talkCallActive {
             hideUserTranscript()
-            let imperatives = ["open ", "close", "scroll", "click ", "press ", "tap ", "type ", "equal", "three fourth", "corner", "start recording", "stop recording", "check update", "update glide", "refresh", "reload", "go back", "go to ", "switch to ", "show ", "bring ", "call aria", "go live", "voice it over", "voice over", "come on screen", "call me", "volume", "brightness", "mute", "play", "pause", "full screen", "fullscreen", "minimize", "minimise", "maximize", "speed test", "split"]
+            let imperatives = ["open ", "close", "scroll", "click ", "press ", "tap ", "type ", "move ", "drag ", "cursor ", "mouse ", "key ", "equal", "three fourth", "corner", "start recording", "stop recording", "check update", "update glide", "refresh", "reload", "go back", "go to ", "switch to ", "show ", "bring ", "call aria", "go live", "voice it over", "voice over", "come on screen", "call me", "volume", "brightness", "mute", "play", "pause", "full screen", "fullscreen", "minimize", "minimise", "maximize", "speed test", "split"]
             let stripped = t.hasPrefix("aria ") ? String(t.dropFirst(5)) : t
             guard imperatives.contains(where: { stripped.hasPrefix($0) || stripped.contains("equal split") || stripped.contains("speed test") }) else {
                 audit("talk on-call conversational, no action, subtitles hidden"); return
@@ -7839,7 +7958,7 @@ extension AppDelegate {
         if t == "press escape" || t == "escape" { pressKey(53); talkAck("Done, pressed Escape."); return }
         if t.hasPrefix("type ") {
             let text = String(raw.dropFirst(5))
-            typeWithFocusCheck(text, attempt: 0) { [weak self] ok, detail in self?.talkAck(ok ? "Done, typed it for you." : "I could not type that, so please click in the text box first. \(detail)") }
+            typeWithFocusCheck(text, attempt: 0) { [weak self] ok, detail in self?.talkAck(ok ? "Done, typed it for you." : (detail.contains("protected") ? "I will not type in the talking window, Himanshu." : "I could not type that, so please click in the text box first.")) }
             return
         }
         if t.hasPrefix("open ") {
@@ -7855,7 +7974,7 @@ extension AppDelegate {
         for f in ["aria ","please ","can you ","could you ","just ","abhi ","karo ","kar do ","theek hai "] { u = u.replacingOccurrences(of: f, with: "") }
         u = u.trimmingCharacters(in: .whitespaces)
         if u.contains("speed test") { let d = openWorkWindow("https://fast.com", allowNewWindow: true); talkDid("speed-test"); talkAck(d.contains("refused") ? "I could not open the speed test yet, Himanshu." : "Done, running your speed test."); return }
-        if u.contains("call aria") || u.contains("go live") || u.contains("start call") || u.contains("call button") || u.contains("voice it over") || u.contains("voice over") || u.contains("come on screen") || u.contains("call me") { talkAck("Done, clicking the call button and going live."); _ = callOut(); return }
+        if u.contains("call aria") || u.contains("go live") || u.contains("start call") || u.contains("call button") || u.contains("voice it over") || u.contains("voice over") || u.contains("come on screen") || u.contains("call me") { _ = callOut(); return } // build79 ack only after live verified, never Done before click
         if u.contains("scroll") { let up = u.contains("up") || u.contains("upar"); scroll(dx: 0, dy: up ? -600 : 600); talkAck(up ? "Done, scrolled up." : "Done, scrolled down."); return }
         if u.contains("close") || u.contains("band karo") || u.contains("band kar") { talkAck("Done, closing the topmost window. " + performRecoveryAction("closeTopmostWindow", marks: nil)); return }
         if u.contains("full screen") || u.contains("fullscreen") || u.contains("maximize") || u.contains("maximise") { _ = performRecoveryAction("fullscreen", marks: nil); talkAck("Done, full screen."); return }
@@ -7868,7 +7987,9 @@ extension AppDelegate {
         if u.contains("brightness down") { _ = postMediaKey("brightnessDown", count: 4); talkAck("Done, brightness down."); return }
         if u.hasPrefix("click ") {
             let label = String(u.dropFirst(6)).trimmingCharacters(in: .whitespaces)
-            talkAck("Done, clicking \(label)."); _ = click(at: Point(x: 500, y: 500), label: label); return
+            let ok = click(at: Point(x: 500, y: 500), label: label)
+            talkDid(ok ? "click-" + label : "click-missed-" + label)
+            talkAck(ok ? "Done, clicked \(label)." : "I could not find \(label) to click, Himanshu."); return
         }
         if let r = u.range(of: "open ") {
             let name = String(u[r.upperBound...]).trimmingCharacters(in: .whitespaces)
@@ -7876,6 +7997,11 @@ extension AppDelegate {
             if let url = sites[name] { let d = openWorkWindow(url, allowNewWindow: true); talkDid("open-" + name); talkAck(d.contains("refused") ? "I could not open \(name) yet, Himanshu." : "Done, opening \(name)."); return }
             openAppByName(name); talkAck("Done, opening \(name)."); return
         }
+        // build79 move/drag/cursor/keyboard: build78 parser had NO
+        // move command at all, so "move anything" fell to reply-only
+        // inbox. Generic routes, verified before Done.
+        if talkMoveCommand(u) { return }
+        if talkKeyCommand(u) { return }
         // build78 broader natural commands (action + reply same instant)
         if u.contains("split") || u.contains("half screen") || u == "equal" { applyLayout(mode: "equal", corner: layoutCorner) { d in self.talkDid("layout-equal") }; talkAck("Done, equal split."); return }
         if u.contains("brightness") && (u.contains("increase") || u.contains("badha") || u.contains("full") || u.contains("max")) { _ = postMediaKey("brightnessUp", count: 8); talkDid("brightness-up"); talkAck("Done, brightness up."); return }
@@ -7884,6 +8010,7 @@ extension AppDelegate {
         if u.contains("refresh") || u.contains("reload") { pressKeyWithFlags(15, [.maskCommand]); talkDid("refresh"); talkAck("Done, refreshed."); return }
         if u == "back" || u.contains("go back") { pressKeyWithFlags(33, [.maskCommand]); talkDid("back"); talkAck("Done, back."); return }
         if u.hasPrefix("press ") || u.hasPrefix("tap ") {
+            if talkKeyCommand(u) { return }
             let label = String(u.dropFirst(u.hasPrefix("press ") ? 6 : 4)).trimmingCharacters(in: .whitespaces)
             let ok = click(at: Point(x: 500, y: 500), label: label); talkDid(ok ? "click-" + label : "click-missed-" + label)
             talkAck(ok ? "Done, clicked \(label)." : "I could not find \(label) to click, Himanshu."); return
@@ -7900,6 +8027,100 @@ extension AppDelegate {
         // (synchronous), inbox stored there too for chat follow-up.
         // backend hidden, no thinking caption
         postTalkToAriaInbox(raw)
+    }
+    func talkMoveCommand(_ u: String) -> Bool {
+        guard u.hasPrefix("move ") || u.hasPrefix("drag ") || u.hasPrefix("cursor ") || u.hasPrefix("mouse ") else { return false }
+        let dirs: [(String, Double, Double)] = [("left", -1, 0), ("right", 1, 0), ("up", 0, -1), ("down", 0, 1)]
+        let dir = dirs.first { u.contains($0.0) }
+        let sf = (NSScreen.screens.first ?? NSScreen.main!).frame
+        // Cursor / mouse move
+        if u.contains("cursor") || u.contains("mouse") {
+            let cur = CGEvent(source: nil)?.location ?? CGPoint(x: sf.midX, y: sf.midY)
+            var tx = Double(cur.x / sf.width * 1000), ty = Double(cur.y / sf.height * 1000)
+            if u.contains("centre") || u.contains("center") { tx = 500; ty = 500 }
+            else if let d = dir { tx += d.1 * 120; ty += d.2 * 120 }
+            else { talkAck("Tell me left, right, up, down or centre, Himanshu."); return true }
+            tx = min(990, max(10, tx)); ty = min(990, max(10, ty))
+            moveCursor(to: Point(x: tx, y: ty))
+            Thread.sleep(forTimeInterval: 0.05)
+            let after = CGEvent(source: nil)?.location ?? cur
+            let moved = hypot(after.x - cur.x, after.y - cur.y) > 4 || (abs(tx - 500) < 1 && abs(ty - 500) < 1)
+            talkDid(moved ? "cursor-moved" : "cursor-move-failed")
+            talkAck(moved ? "Done, cursor moved." : "The cursor did not move, Himanshu.")
+            return true
+        }
+        // Window move (explicit; frontmost window, AX, read-back)
+        if u.contains("window") || u.contains("screen") && u.contains("move") {
+            guard let win = frontmostAXWindow(), let cur = axFrame(win) else {
+                talkAck("I could not find a window to move, Himanshu."); return true
+            }
+            let w1000 = Double(cur.width / sf.width * 1000), h1000 = Double(cur.height / sf.height * 1000)
+            var tx = Double(cur.minX / sf.width * 1000), ty = Double(cur.minY / sf.height * 1000)
+            if u.contains("centre") || u.contains("center") { tx = (1000 - w1000) / 2; ty = (1000 - h1000) / 2 }
+            else if u.contains("to the left") || u.contains("to left") { tx = 0 }
+            else if u.contains("to the right") || u.contains("to right") { tx = 1000 - w1000 }
+            else if u.contains("to the top") || u.contains("to top") { ty = 28 }
+            else if u.contains("to the bottom") || u.contains("to bottom") { ty = 1000 - h1000 }
+            else if let d = dir { tx += d.1 * 100; ty += d.2 * 100 }
+            else { talkAck("Tell me which side to move the window, Himanshu."); return true }
+            let detail = windowMoveResize(move: Point(x: tx, y: ty), size: nil, window: win)
+            Thread.sleep(forTimeInterval: 0.15)
+            let after = axFrame(win)
+            let moved = after != nil && (abs((after?.minX ?? 0) - cur.minX) > 4 || abs((after?.minY ?? 0) - cur.minY) > 4)
+            audit("talk move window detail=\(detail) moved=\(moved)")
+            talkDid(moved ? "window-moved" : "window-move-failed")
+            talkAck(moved ? "Done, window moved." : "The window did not move, Himanshu.")
+            return true
+        }
+        // Drag it/this, or drag a named element, in a direction
+        guard let d = dir else { talkAck("Tell me left, right, up or down, Himanshu."); return true }
+        var from = CGEvent(source: nil)?.location ?? CGPoint(x: sf.midX, y: sf.midY)
+        var what = "it"
+        let stripped = u.replacingOccurrences(of: "move ", with: "").replacingOccurrences(of: "drag ", with: "")
+            .replacingOccurrences(of: "the ", with: "").trimmingCharacters(in: .whitespaces)
+        let labelGuess = stripped.replacingOccurrences(of: " left", with: "").replacingOccurrences(of: " right", with: "")
+            .replacingOccurrences(of: " up", with: "").replacingOccurrences(of: " down", with: "")
+            .trimmingCharacters(in: .whitespaces)
+        if !["it", "this", "that", ""].contains(labelGuess),
+           let hit = axFindElementWithApp(label: labelGuess) {
+            from = CGPoint(x: hit.0.midX, y: hit.0.midY); what = hit.1
+            hit.2.activate(options: [.activateIgnoringOtherApps]); Thread.sleep(forTimeInterval: 0.12)
+            if let f = axFrame(hit.3) { from = CGPoint(x: f.midX, y: f.midY) }
+        }
+        let fromPt = Point(x: Double(from.x / sf.width * 1000), y: Double(from.y / sf.height * 1000))
+        let toPt = Point(x: min(990, max(10, fromPt.x + d.1 * 140)), y: min(990, max(10, fromPt.y + d.2 * 140)))
+        let ok = drag(from: fromPt, to: toPt)
+        talkDid(ok ? "dragged-" + what : "drag-failed")
+        talkAck(ok ? "Done, moved \(what)." : "I could not move that, Himanshu.")
+        return true
+    }
+    func talkKeyCommand(_ u: String) -> Bool {
+        var rest = u
+        for pre in ["press ", "tap ", "key ", "keyboard "] {
+            if rest.hasPrefix(pre) { rest = String(rest.dropFirst(pre.count)); break }
+        }
+        guard rest != u || u.hasPrefix("key ") else { return false }
+        rest = rest.trimmingCharacters(in: .whitespaces)
+        let named: [String: String] = ["enter": "ENTER", "return": "ENTER", "tab": "TAB",
+            "escape": "ESC", "esc": "ESC", "space": "SPACE", "backspace": "BACKSPACE",
+            "delete": "DELETE", "up": "UP", "down": "DOWN", "left": "LEFT", "right": "RIGHT",
+            "arrow up": "UP", "arrow down": "DOWN", "arrow left": "LEFT", "arrow right": "RIGHT",
+            "home": "HOME", "end": "END", "page up": "PAGEUP", "page down": "PAGEDOWN"]
+        if let token = named[rest] {
+            _ = pressToken(token); talkDid("key-" + rest); talkAck("Done, pressed \(rest)."); return true
+        }
+        // combos: "cmd c", "command shift z", "ctrl tab", "cmd+c"
+        var combo = rest.replacingOccurrences(of: "command", with: "cmd")
+            .replacingOccurrences(of: "control", with: "ctrl")
+            .replacingOccurrences(of: "option", with: "option")
+        combo = combo.replacingOccurrences(of: " ", with: "+").uppercased()
+        if combo.contains("+"), pressToken(combo) {
+            talkDid("key-" + combo.lowercased()); talkAck("Done, pressed \(rest)."); return true
+        }
+        if rest.count == 1 {
+            _ = pressToken(rest.uppercased()); talkDid("key-" + rest); talkAck("Done, pressed \(rest)."); return true
+        }
+        return false
     }
     func startCallCaptions() {
         // On call his subtitles stay hidden; Aria's exact transcript
