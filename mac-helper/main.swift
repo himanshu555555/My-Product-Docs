@@ -7689,7 +7689,7 @@ extension AppDelegate {
     func appendCallCaptionAudio(_ buf: CMSampleBuffer) {
         guard callCapOn else { return }
         if callCapRequest == nil { startCallCaptionRecognition(gen: callCapGen) }
-        callCapRequest?.append(buf)
+        callCapRequest?.appendAudioSampleBuffer(buf)
     }
     func startTalkRecognition() {
         guard talkOn, let rec = talkRecognizer else { return }
