@@ -1827,7 +1827,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "dodgePendingClick": barDodgePendingClick,
             "cursor": ["x": Int(cursor.x / max(1, sf.width) * 1000),
                        "y": Int(cursor.y / max(1, sf.height) * 1000)],
-            "build": Self.glideBuild, "version": "3.2.1", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(160)), "talkLastCommand": String(talkLastCommand.suffix(160)), "talkLastAck": String(talkLastAck.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true,
+            "build": Self.glideBuild, "version": "3.2.2", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(160)), "talkLastCommand": String(talkLastCommand.suffix(160)), "talkLastAck": String(talkLastAck.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true,
             "camPipPreset": camPipPreset, "camPipHidden": camPipHidden,
             "captionVisible": captionWindow?.isVisible == true, "captionChars": lastCaptionText.count,
             "layoutMode": layoutMode, "layoutCorner": layoutCorner,
@@ -2165,12 +2165,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // ONLY pronoun you + referring words get black highlight.
     func blackHighlightReferringWords(_ text: String, font: NSFont) -> NSAttributedString {
         let para = NSMutableParagraphStyle(); para.alignment = .center; para.lineBreakMode = .byWordWrapping
-        let lime = NSColor(red: 0.78, green: 0.95, blue: 0.21, alpha: 1)
-        let out = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: lime, .paragraphStyle: para])
-        let pattern = "\\b(you|your|yours|yourself|Himanshu)\\b"
+        let lime = NSColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1) // rest yellow; you/Himanshu black highlight
+        let out = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: lime, .paragraphStyle: para]) // rest yellow
+        let pattern = "\\b(Aria|you|your|yours|yourself|Himanshu)\\b"
         if let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
             for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-                out.addAttributes([.backgroundColor: NSColor.black, .foregroundColor: NSColor.white], range: m.range)
+                out.addAttributes([.backgroundColor: NSColor.black, .foregroundColor: NSColor.white], range: m.range) // you/Himanshu black highlight
             }
         }
         return out
@@ -2242,7 +2242,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             fx.layer?.borderWidth = 1.2; fx.layer?.borderColor = NSColor(red: 0.78, green: 0.95, blue: 0.21, alpha: 0.9).cgColor // signal lime
             fx.autoresizingMask = [.width, .height]
             let label = NSTextField(labelWithString: text)
-            label.font = font; label.textColor = NSColor(red: 0.78, green: 0.95, blue: 0.21, alpha: 1) // Aria white/lime highlight, distinct from his muted transcript
+            label.font = font; label.textColor = NSColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1) // Aria yellow, you/Himanshu black highlight
             label.alignment = .center; label.lineBreakMode = .byWordWrapping
             label.maximumNumberOfLines = 0
             label.cell?.usesSingleLineMode = false
@@ -2423,7 +2423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         screenRecordingGranted = CGPreflightScreenCaptureAccess()
         let ago = Int(Date().timeIntervalSince(lastFrameOKAt))
         menu.removeAllItems()
-        menu.addItem(NSMenuItem(title: "About Glide v3.2.1 (build 71)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
+        menu.addItem(NSMenuItem(title: "About Glide v3.2.2 (build 72)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
         menu.addItem(NSMenuItem(title: "Screen capture: \(ago < 5 ? "LIVE (the latest frame arrived \(ago) seconds ago)" : "OFF, so please turn Screen Recording on.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Screen Recording: \(screenRecordingGranted ? "ON" : "OFF, so please turn Glide on in Settings, Privacy and Security, Screen Recording, and then reopen the app.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "\(permissionPageName()): \(accessibilityTrusted ? "ON" : "OFF, so please allow Glide in Settings.")", action: nil, keyEquivalent: ""))
@@ -6537,7 +6537,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     var lastLayoutDetail = ""
     var lastTalkFrame: CGRect?
     var lastWorkFrame: CGRect?
-    static let glideBuild = 71
+    static let glideBuild = 72
     func pinTalkingWindowVisible(reason: String) {
         if typingActive {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
@@ -6941,7 +6941,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "frameAgeMs": lastCapturedAtMs > 0 ? Int(Date().timeIntervalSince1970 * 1000) - lastCapturedAtMs : -1,
             "encodeMs": Int(lastEncodeMs), "uploadRttMs": Int(lastUploadRttMs),
             "frameBytes": lastFrameBytes, "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording,
-            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.1",
+            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.2",
         ]
         guard let payload = try? JSONSerialization.data(withJSONObject: body) else {
             audit("sendAck json failed, ack dropped"); return
