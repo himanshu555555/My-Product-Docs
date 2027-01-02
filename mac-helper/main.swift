@@ -1,4 +1,4 @@
-// ForgeCut v1.0.2 (build 3) — ForgeAdda's own Mac video editor.
+// ForgeCut v1.0.3 (build 4) — ForgeAdda's own Mac video editor.
 // Native Swift + AVFoundation only. No ffmpeg, no Instagram Edits, no
 // accounts, no uploads: edits Glide recordings locally on Himanshu's Mac.
 //
@@ -22,8 +22,8 @@ import CoreImage
 import CryptoKit
 import Speech
 
-let FC_VERSION = "1.0.2"
-let FC_BUILD = 3
+let FC_VERSION = "1.0.3"
+let FC_BUILD = 4
 let CANVAS_W: CGFloat = 1080
 let CANVAS_H: CGFloat = 1920
 let HEADER_Y_TOP: CGFloat = 300          // requirement: y >= 300
@@ -366,8 +366,8 @@ func render(job: Job) -> RenderResult? {
     let vc1 = AVMutableVideoComposition()
     vc1.renderSize = CGSize(width: CANVAS_W, height: CANVAS_H)
     vc1.frameDuration = CMTime(value: 1, timescale: 30)
-    vc1.backgroundColor = INK.cgColor
     let inst1 = AVMutableVideoCompositionInstruction()
+    inst1.backgroundColor = INK.cgColor
     inst1.timeRange = CMTimeRange(start: .zero, duration: cursor)
     let li1 = AVMutableVideoCompositionLayerInstruction(assetTrack: vTrack)
     if let fvt = firstVideoTrack { li1.setTransform(stageTransform(track: fvt), at: .zero) }
@@ -458,22 +458,21 @@ func render(job: Job) -> RenderResult? {
     let vc3 = AVMutableVideoComposition()
     vc3.renderSize = CGSize(width: CANVAS_W, height: CANVAS_H)
     vc3.frameDuration = CMTime(value: 1, timescale: 30)
-    vc3.backgroundColor = INK.cgColor
     let inst3 = AVMutableVideoCompositionInstruction()
+    inst3.backgroundColor = INK.cgColor
     inst3.timeRange = fullRange
     inst3.layerInstructions = [AVMutableVideoCompositionLayerInstruction(assetTrack: v3)]
     vc3.instructions = [inst3]
     let videoLayer = CALayer()
     videoLayer.frame = CGRect(x: 0, y: 0, width: CANVAS_W, height: CANVAS_H)
-    // Overlay must sit ABOVE video but its ink background would cover the
-    // stage; so background layer is added first in overlayLayer and the
-    // video layer is inserted between background and the rest by using
-    // postProcessingAsVideoLayer with additionalLayer on top: build a
-    // transparent-top variant by removing bg when compositing.
+    // AVVideoCompositionCoreAnimationTool(postProcessingAsVideoLayer:in:)
+    // requires the video layer inside the animation layer tree. Insert it
+    // directly above overlayLayer's ink background (sublayer 0) and below
+    // header/captions/footer, so the stage shows and overlays sit on top.
     let overlay = overlayLayer(job: job, cues: cues)
-    overlay.sublayers?.first?.removeFromSuperlayer()  // drop ink bg; vc bgColor covers
+    overlay.insertSublayer(videoLayer, at: 1)
     vc3.animationTool = AVVideoCompositionCoreAnimationTool(
-        postProcessingAsVideoLayer: videoLayer, additionalLayer: overlay)
+        postProcessingAsVideoLayer: videoLayer, in: overlay)
     let mix = AVMutableAudioMix()
     mix.inputParameters = mixParams
     logLine("pass 3/3 header+captions+audio")
