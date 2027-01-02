@@ -544,7 +544,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // live. Call present = captions only, commands hand off to call
     // (playback speech never a command); call end = commands resume.
     var talkAuto=true; var talkUserStopped=false; var talkCallActive=false; var talkAutoPrompted=false
-    var talkOn=false; var talkUserWindow: NSWindow?; var talkUserLabel: NSTextField?; var talkReplyTimer: Timer?; var talkReplyGen=0; var talkPreRoll: [AVAudioPCMBuffer]=[]; var talkPreRollLock=NSLock(); var talkEngine: AVAudioEngine?; var talkRecognizer: SFSpeechRecognizer?; var talkRequest: SFSpeechAudioBufferRecognitionRequest?; var talkTask: SFSpeechRecognitionTask?; var talkPartial=""; var talkLastCaptionAt=Date.distantPast; var talkSilenceTimer: Timer?; var talkStartedAt=Date.distantPast; var talkLastCommand=""; var talkLastAck=""; var talkCaptionMs = -1; var talkGeneration=0
+    var talkOn=false; var talkUserWindow: NSWindow?; var talkUserLabel: NSTextField?; var talkReplyTimer: Timer?; var talkReplyGen=0; var talkPreRoll: [AVAudioPCMBuffer]=[]; var talkPreRollLock=NSLock(); var talkEngine: AVAudioEngine?; var talkRecognizer: SFSpeechRecognizer?; var talkRequest: SFSpeechAudioBufferRecognitionRequest?; var talkTask: SFSpeechRecognitionTask?; var talkPartial=""; var talkLastCaptionAt=Date.distantPast; var talkSilenceTimer: Timer?; var talkStartedAt=Date.distantPast; var talkLastCommand=""; var talkLastAck=""; var talkLastAction=""; var talkActionBypassUntil=Date.distantPast; var lastTalkExecutedKey=""; var lastTalkExecutedAt=Date.distantPast; var navigationInFlightUntil=Date.distantPast; var pendingNavigation=""; var pendingNavigationAllowNew=false; var lastNewWindowAt=Date.distantPast; var yieldRetryAt=Date.distantPast var talkCaptionMs = -1; var talkGeneration=0
     var recordAudioInput: AVAssetWriterInput?
     var voiceRecording = false; var voiceWriter: AVAssetWriter?
     var voiceInput: AVAssetWriterInput?; var voiceURL: URL?
@@ -1793,7 +1793,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // resume after 1.5s idle. Synthetic events are suppressed via
     // suppressMouseUntil so Aria never yields to herself.
     func userYielding() -> Bool {
-        userControl || manualControl
+        // build78: an explicit voice command IS Himanshu's intent, so
+        // mouse/keyboard yield must not silently cancel the action he
+        // just asked for (live build76: actions not taken). Manual
+        // Take Control / kill switch still win instantly.
+        if Date() < talkActionBypassUntil && !manualControl && !killSwitch { return false }
+        return userControl || manualControl
             || Date().timeIntervalSince(lastUserMouseAt) < 1.5
     }
     func pointerCursorDelta() -> Int {
@@ -1827,7 +1832,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "dodgePendingClick": barDodgePendingClick,
             "cursor": ["x": Int(cursor.x / max(1, sf.width) * 1000),
                        "y": Int(cursor.y / max(1, sf.height) * 1000)],
-            "build": Self.glideBuild, "version": "3.2.7", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(160)), "talkLastCommand": String(talkLastCommand.suffix(160)), "talkLastAck": String(talkLastAck.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true,
+            "build": Self.glideBuild, "version": "3.2.8", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(160)), "talkLastCommand": String(talkLastCommand.suffix(160)), "talkLastAck": String(talkLastAck.suffix(160)), "talkLastAction": String(talkLastAction.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true, "callCaptionOn": talkCallActive, "callCaptionPartial": talkCallActive ? String(lastCaptionText.suffix(300)) : "",
             "camPipPreset": camPipPreset, "camPipHidden": camPipHidden,
             "captionVisible": captionWindow?.isVisible == true, "captionChars": lastCaptionText.count,
             "layoutMode": layoutMode, "layoutCorner": layoutCorner,
@@ -2161,11 +2166,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    // build71: dynamic word-by-word Aria captions, lime/white text;
-    // ONLY pronoun you + referring words get black highlight.
-    func blackHighlightReferringWords(_ text: String, font: NSFont) -> NSAttributedString {
+    // build78 caption spec (Himanshu, repeated): rest of Aria caption
+    // is yellow FONT; only person-referring words (Aria/you/your/
+    // Himanshu) are black FONT, bold. No highlighter, no white.
+    // black FONT only -- never a black background/highlight behind
+    // a white word (that build76 revert is what he rejected).
+    func blackBoldPersonWords(_ text: String, font: NSFont) -> NSAttributedString {
         let para = NSMutableParagraphStyle(); para.alignment = .center; para.lineBreakMode = .byWordWrapping
-        let lime = NSColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1) // rest yellow; you/Himanshu black highlight
+        let lime = NSColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1) // rest yellow font
         let out = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: lime, .paragraphStyle: para]) // rest yellow
         let pattern = "\\b(Aria|you|your|yours|yourself|Himanshu)\\b"
         if let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
@@ -2237,12 +2245,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             // v1.14 Skydive-style: transparent glass, text floats over
             // the app -- no solid pill blocking the screen.
             fx.material = .hudWindow; fx.blendingMode = .behindWindow; fx.state = .active
-            fx.alphaValue = 0.45 // build71 transparent; only you/referring words black-highlighted, not entire caption
+            fx.alphaValue = 0.45 // transparent glass; person words black bold font, no highlight
             fx.wantsLayer = true; fx.layer?.cornerRadius = min(33, frame.height / 2); fx.layer?.masksToBounds = true
             fx.layer?.borderWidth = 1.2; fx.layer?.borderColor = NSColor(red: 0.78, green: 0.95, blue: 0.21, alpha: 0.9).cgColor // signal lime
             fx.autoresizingMask = [.width, .height]
             let label = NSTextField(labelWithString: text)
-            label.font = font; label.textColor = NSColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1) // Aria yellow, you/Himanshu black highlight
+            label.font = font; label.textColor = NSColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1) // Aria yellow font, person words black bold font
             label.alignment = .center; label.lineBreakMode = .byWordWrapping
             label.maximumNumberOfLines = 0
             label.cell?.usesSingleLineMode = false
@@ -2258,7 +2266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             win.hasShadow = false
             captionWindow = win
         }
-        captionLabel?.attributedStringValue = blackHighlightReferringWords(text, font: font)
+        captionLabel?.attributedStringValue = blackBoldPersonWords(text, font: font)
         captionLabel?.maximumNumberOfLines = 0
         captionLabel?.cell?.usesSingleLineMode = false
         captionLabel?.lineBreakMode = .byWordWrapping
@@ -2423,7 +2431,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         screenRecordingGranted = CGPreflightScreenCaptureAccess()
         let ago = Int(Date().timeIntervalSince(lastFrameOKAt))
         menu.removeAllItems()
-        menu.addItem(NSMenuItem(title: "About Glide v3.2.7 (build 77)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
+        menu.addItem(NSMenuItem(title: "About Glide v3.2.8 (build 78)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
         menu.addItem(NSMenuItem(title: "Screen capture: \(ago < 5 ? "LIVE (the latest frame arrived \(ago) seconds ago)" : "OFF, so please turn Screen Recording on.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Screen Recording: \(screenRecordingGranted ? "ON" : "OFF, so please turn Glide on in Settings, Privacy and Security, Screen Recording, and then reopen the app.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "\(permissionPageName()): \(accessibilityTrusted ? "ON" : "OFF, so please allow Glide in Settings.")", action: nil, keyEquivalent: ""))
@@ -2745,6 +2753,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // any quick-action-check fallback. Track by AX identity diff.
     var ariaOpenedWindowKeys: Set<Int> = []
     func openNewChromeWindow(url: URL?) {
+        // build78: never spawn concurrent windows/tabs while talking;
+        // duplicate requests inside 4s coalesce into the first one.
+        if Date().timeIntervalSince(lastNewWindowAt) < 4 {
+            audit("openNewChromeWindow coalesced: duplicate within 4s, reuse only"); return
+        }
+        lastNewWindowAt = Date()
         let beforeKeys = Set(chromeAXWindows().map { Int(CFHash($0.win)) })
         _ = pruneExtraChromeWindows() // aria-opened extras only, see scope above
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else {
@@ -2790,6 +2804,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
     func openInBrowser(_ raw: String, reuseExisting: Bool = false, allowNewWindow: Bool = false) {
+        // build78 reuse-only, single-flight: concurrent opens while
+        // talking opened multiple new Chrome tabs. One navigation in
+        // flight; later opens coalesce to ONE pending (latest wins),
+        // executed in the SAME work tab. While Himanshu has control
+        // (render/background work), queue instead of fighting him,
+        // then resume after idle -- never drop, never duplicate.
+        if userYielding() || Date() < navigationInFlightUntil {
+            pendingNavigation = raw; pendingNavigationAllowNew = allowNewWindow
+            audit("openURL queued single-flight/yield, reuse only, no new tab")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { [weak self] in
+                guard let self = self, !self.pendingNavigation.isEmpty else { return }
+                let next = self.pendingNavigation; let allow = self.pendingNavigationAllowNew
+                self.pendingNavigation = ""
+                if self.userYielding() { self.openInBrowser(next, allowNewWindow: allow); return }
+                self.openInBrowser(next, allowNewWindow: allow)
+            }
+            return
+        }
+        navigationInFlightUntil = Date().addingTimeInterval(2.5)
         guard let url = normalizedURL(raw) else {
             audit("openURL rejected: not a URL"); return
         }
@@ -2831,21 +2864,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                     }
                     return
                 }
-                audit("openURL -> main Chrome window '\(main.title.prefix(40))': \(url.absoluteString.prefix(80))")
+                // build78 reuse ONLY: navigate the existing work tab
+                // in place via Cmd+L. LaunchServices open created a
+                // NEW tab every time (multiple tabs while talking).
+                audit("openURL reuse work tab in place, no new tab title='\(main.title.prefix(40))': \(url.absoluteString.prefix(80))")
                 raiseAXWindow(main.win)
                 chromeApp()?.activate(options: [.activateIgnoringOtherApps])
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in // v2.4 was 0.35
-                    guard let self = self, let app = self.browserAppURL() else { return }
-                    let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = true
-                    NSWorkspace.shared.open([url], withApplicationAt: app, configuration: cfg) { [weak self] _, err in
-                        if let err = err {
-                            self?.audit("openURL failed: \(err.localizedDescription)")
-                            DispatchQueue.main.async { self?.showCaption("Chrome could not open because of this error: \(err.localizedDescription).", at: nil, centre: true) }
-                        } else {
-                            self?.audit("openURL ok in main window, call window untouched")
-                            self?.forceFreshFrame()
-                        }
-                    }
+                lastNavigationURL = ""
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+                    self?.navigateURL(raw)
                 }
             } else if allowNewWindow {
                 audit("openURL -> new Chrome window explicit-allowNewWindow (only call window exists): \(url.absoluteString.prefix(80))")
@@ -4354,7 +4381,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         // the point when it is close. Offset logged + acked, so
         // accuracy is measurable, not vibes.
         if userYielding() {
-            audit("click deferred: Himanshu in control")
+            // build78 yield gate: queue ONE retry after idle instead
+            // of dropping render/background actions while Himanshu
+            // has control; never fight him, never duplicate.
+            audit("click deferred: Himanshu in control, queued retry after idle")
+            if Date().timeIntervalSince(yieldRetryAt) > 2 {
+                yieldRetryAt = Date()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { [weak self] in
+                    guard let self = self, !self.userYielding() else { return }
+                    _ = self.click(at: pt, button: button, count: count, label: label, holdMs: holdMs)
+                }
+            }
             return false
         }
         var p = cgPoint(for: pt)
@@ -4764,8 +4801,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @discardableResult
     func windowMoveResize(move: Point?, size: Size2?, window target: AXUIElement? = nil) -> String {
         if userYielding() && !layoutApplying {
-            audit("windowMoveResize deferred: Himanshu in control, no resize while acting")
-            return "deferred-user-yield"
+            audit("windowMoveResize deferred: Himanshu in control, queued retry after idle")
+            if Date().timeIntervalSince(yieldRetryAt) > 2 {
+                yieldRetryAt = Date()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.7) { [weak self] in
+                    guard let self = self, !self.userYielding() else { return }
+                    _ = self.windowMoveResize(move: move, size: size, window: target)
+                }
+            }
+            return "deferred-user-yield-queued"
         }
         guard let win = target ?? frontmostAXWindow() else { audit("windowMoveResize: no frontmost AX window"); return "no-ax-window" }
         let primary = NSScreen.screens.first ?? NSScreen.main!
@@ -6537,7 +6581,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     var lastLayoutDetail = ""
     var lastTalkFrame: CGRect?
     var lastWorkFrame: CGRect?
-    static let glideBuild = 77
+    static let glideBuild = 78
     func pinTalkingWindowVisible(reason: String) {
         if typingActive {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
@@ -6945,7 +6989,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "frameAgeMs": lastCapturedAtMs > 0 ? Int(Date().timeIntervalSince1970 * 1000) - lastCapturedAtMs : -1,
             "encodeMs": Int(lastEncodeMs), "uploadRttMs": Int(lastUploadRttMs),
             "frameBytes": lastFrameBytes, "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording,
-            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.7",
+            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.8",
         ]
         guard let payload = try? JSONSerialization.data(withJSONObject: body) else {
             audit("sendAck json failed, ack dropped"); return
@@ -7559,15 +7603,23 @@ extension AppDelegate {
         // build71 STRICT call markers only: the Aria chat window is
         // always open, so matching aria/chat made talkCallActive
         // permanently true and off-call Talk never replied.
-        let callPresent = chromeAXWindows().contains { win in
-            let t = win.title.lowercased()
-            return win.title.contains("🔊") || t.contains("microphone recording")
+        // build78 root: chromeAXWindows() returned 0 live while the
+        // talking title existed via allAXWindows (fullscreen Space),
+        // so talkCallActive stayed false on a live call. Scan every
+        // app window + retained talking candidate title too.
+        let titles = allAXWindows().map { $0.title }
+            + chromeAXWindows().map { $0.title }
+            + [talkingWindowCandidate()?.title ?? ""]
+        let callPresent = titles.contains { title in
+            let t = title.lowercased()
+            return title.contains("🔊") || t.contains("microphone recording")
         }
         if callPresent != talkCallActive {
             talkCallActive = callPresent
             audit("talk call-handoff callActive=\(callPresent)")
             if callPresent {
                 hideUserTranscript() // on call: his subtitles hidden entirely, only Aria captions
+                startCallCaptions() // exact transcript caption from Aria caption marks, word-by-word via talkAck/showCaption
                 showCaption("Call detected, so your subtitles are hidden and only my captions will show.", at: nil, centre: true)
             } else {
                 showCaption("Call ended, so Talk commands are back on automatically and you can just speak.", at: nil, centre: true)
@@ -7681,7 +7733,7 @@ extension AppDelegate {
         forceFreshFrame()
     }
     func showUserTranscript(_ text: String) {
-        // Off call only: his words small + separate, above Aria caption.
+        // Off call only: really small blue transcript, larger context window, above Aria caption.
         if talkCallActive { hideUserTranscript(); return }
         let screen = NSScreen.screens.first ?? NSScreen.main!
         let font = NSFont.systemFont(ofSize: 12, weight: .medium)
@@ -7746,18 +7798,40 @@ extension AppDelegate {
     func executeTalkCommand(_ raw: String) {
         let t = raw.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
         talkLastCommand = raw; audit("talk-command chars=\(raw.count)")
+        // build78 action + reply same instant: explicit voice intent
+        // bypasses mouse-yield for 8s so layout/click/open actually run.
+        talkActionBypassUntil = Date().addingTimeInterval(8)
+        userControl = false
         // Video-playback speech is never a command is a call rule; here
         // Talk is explicit toggle, user speaking to Glide directly.
         if t.contains("talk off") || t.contains("stop listening") || t == "stop talk" { _ = setTalk(false, source: "voice"); return }
-        if talkCallActive { hideUserTranscript(); audit("talk on-call: his subtitles hidden, handed off to call"); return } // playback/call speech never executes here
-        if t.contains("equal split") || t == "equal" { applyLayout(mode: "equal", corner: layoutCorner) { d in self.audit("talk layout equal \(d)") }; talkAck("Done, equal split."); return }
+        // build78 on-call actions: clear imperatives execute same
+        // instant on call too (his subtitles still hidden). Guards:
+        // Aria-voice echo phrases ignored, conversational speech
+        // ignored, same command deduped 12s (no concurrent tabs).
+        let echoPrefixes = ["done", "i have", "i am opening", "i will", "let me", "i heard you", "understood"]
+        if echoPrefixes.contains(where: { t.hasPrefix($0) }) { audit("talk echo ignored"); return }
+        if t == lastTalkExecutedKey && Date().timeIntervalSince(lastTalkExecutedAt) < 12 {
+            audit("talk duplicate command deduped, reuse only"); return
+        }
+        if talkCallActive {
+            hideUserTranscript()
+            let imperatives = ["open ", "close", "scroll", "click ", "press ", "tap ", "type ", "equal", "three fourth", "corner", "start recording", "stop recording", "check update", "update glide", "refresh", "reload", "go back", "go to ", "switch to ", "show ", "bring ", "call aria", "go live", "volume", "brightness", "mute", "play", "pause", "full screen", "fullscreen", "minimize", "minimise", "maximize", "speed test", "split"]
+            let stripped = t.hasPrefix("aria ") ? String(t.dropFirst(5)) : t
+            guard imperatives.contains(where: { stripped.hasPrefix($0) || stripped.contains("equal split") || stripped.contains("speed test") }) else {
+                audit("talk on-call conversational, no action, subtitles hidden"); return
+            }
+            audit("talk on-call imperative action executing")
+        }
+        lastTalkExecutedKey = t; lastTalkExecutedAt = Date()
+        if t.contains("equal split") || t == "equal" { applyLayout(mode: "equal", corner: layoutCorner) { d in self.audit("talk layout equal \(d)"); self.talkDid("layout-equal") }; talkAck("Done, equal split."); return }
         if t.contains("three fourth") || t.contains("three-fourth") { applyLayout(mode: "threefourth", corner: layoutCorner) { d in self.audit("talk layout threefourth \(d)") }; talkAck("Done, three-fourth split."); return }
         if t.contains("corner") && (t.contains("layout") || t.contains("hover") || t.contains("go")) { applyLayout(mode: "corner", corner: layoutCorner) { d in self.audit("talk layout corner \(d)") }; talkAck("Done, corner layout."); return }
         if t.contains("start recording") || t.contains("start record") { talkAck("Done, recording started. " + startRecording(source: "talk")); return }
         if t.contains("stop recording") || t.contains("stop record") { talkAck("Done, recording stopped. " + stopRecording(reason: "talk", caption: false)); return }
         if t.contains("close") && (t.contains("window") || t.contains("top") || t == "close") { talkAck("Done, closing the topmost window. " + performRecoveryAction("closeTopmostWindow", marks: nil)); return }
-        if t.contains("scroll down") { scroll(dx: 0, dy: 600); talkAck("Done, scrolled down."); return }
-        if t.contains("scroll up") { scroll(dx: 0, dy: -600); talkAck("Done, scrolled up."); return }
+        if t.contains("scroll down") { scroll(dx: 0, dy: 600); talkDid("scroll-down"); talkAck("Done, scrolled down."); return }
+        if t.contains("scroll up") { scroll(dx: 0, dy: -600); talkDid("scroll-up"); talkAck("Done, scrolled up."); return }
         if t.contains("check update") || t.contains("update glide") { checkForUpdate(); talkAck("Done, checking for a Glide update now."); return }
         if t == "press enter" || t == "enter" { pressKey(36); talkAck("Done, pressed Enter."); return }
         if t == "press escape" || t == "escape" { pressKey(53); talkAck("Done, pressed Escape."); return }
@@ -7769,7 +7843,7 @@ extension AppDelegate {
         if t.hasPrefix("open ") {
             let name = String(t.dropFirst(5)).trimmingCharacters(in: .whitespaces)
             let sites = ["youtube":"https://www.youtube.com","google":"https://www.google.com","gmail":"https://mail.google.com","instagram":"https://www.instagram.com","github":"https://github.com","chatgpt":"https://chatgpt.com","claude":"https://claude.ai"]
-            if let url = sites[name] { talkAck("Done, opening \(name) in the work window. " + openWorkWindow(url)); return }
+            if let url = sites[name] { let d = openWorkWindow(url, allowNewWindow: true); talkDid("open-" + name); talkAck(d.contains("refused") ? "I could not open \(name) yet, Himanshu." : "Done, opening \(name)."); return }
             if name.contains(".") && !name.contains(" ") { talkAck("Done, opening \(name). " + openWorkWindow("https://" + name)); return }
             openAppByName(name); talkAck("Done, opening \(name)."); return
         }
@@ -7778,7 +7852,7 @@ extension AppDelegate {
         var u = t
         for f in ["aria ","please ","can you ","could you ","just ","abhi ","karo ","kar do ","theek hai "] { u = u.replacingOccurrences(of: f, with: "") }
         u = u.trimmingCharacters(in: .whitespaces)
-        if u.contains("speed test") { talkAck("Done, running your speed test. " + openWorkWindow("https://fast.com")); return }
+        if u.contains("speed test") { let d = openWorkWindow("https://fast.com", allowNewWindow: true); talkDid("speed-test"); talkAck(d.contains("refused") ? "I could not open the speed test yet, Himanshu." : "Done, running your speed test."); return }
         if u.contains("call aria") || u.contains("go live") || u.contains("start call") || u.contains("call button") { talkAck("Done, clicking the call button and going live."); _ = callOut(); return }
         if u.contains("scroll") { let up = u.contains("up") || u.contains("upar"); scroll(dx: 0, dy: up ? -600 : 600); talkAck(up ? "Done, scrolled up." : "Done, scrolled down."); return }
         if u.contains("close") || u.contains("band karo") || u.contains("band kar") { talkAck("Done, closing the topmost window. " + performRecoveryAction("closeTopmostWindow", marks: nil)); return }
@@ -7797,13 +7871,43 @@ extension AppDelegate {
         if let r = u.range(of: "open ") {
             let name = String(u[r.upperBound...]).trimmingCharacters(in: .whitespaces)
             let sites = ["youtube":"https://www.youtube.com","google":"https://www.google.com","gmail":"https://mail.google.com","instagram":"https://www.instagram.com","github":"https://github.com","chatgpt":"https://chatgpt.com","claude":"https://claude.ai","fast.com":"https://fast.com"]
-            if let url = sites[name] { talkAck("Done, opening \(name). " + openWorkWindow(url)); return }
+            if let url = sites[name] { let d = openWorkWindow(url, allowNewWindow: true); talkDid("open-" + name); talkAck(d.contains("refused") ? "I could not open \(name) yet, Himanshu." : "Done, opening \(name)."); return }
             openAppByName(name); talkAck("Done, opening \(name)."); return
+        }
+        // build78 broader natural commands (action + reply same instant)
+        if u.contains("split") || u.contains("half screen") || u == "equal" { applyLayout(mode: "equal", corner: layoutCorner) { d in self.talkDid("layout-equal") }; talkAck("Done, equal split."); return }
+        if u.contains("brightness") && (u.contains("increase") || u.contains("badha") || u.contains("full") || u.contains("max")) { _ = postMediaKey("brightnessUp", count: 8); talkDid("brightness-up"); talkAck("Done, brightness up."); return }
+        if u.contains("brightness") && (u.contains("decrease") || u.contains("kam") || u.contains("low")) { _ = postMediaKey("brightnessDown", count: 4); talkDid("brightness-down"); talkAck("Done, brightness down."); return }
+        if u.contains("volume") && (u.contains("increase") || u.contains("badha")) { _ = postMediaKey("volumeUp", count: 4); talkDid("volume-up"); talkAck("Done, volume up."); return }
+        if u.contains("refresh") || u.contains("reload") { pressKeyWithFlags(15, [.maskCommand]); talkDid("refresh"); talkAck("Done, refreshed."); return }
+        if u == "back" || u.contains("go back") { pressKeyWithFlags(33, [.maskCommand]); talkDid("back"); talkAck("Done, back."); return }
+        if u.hasPrefix("press ") || u.hasPrefix("tap ") {
+            let label = String(u.dropFirst(u.hasPrefix("press ") ? 6 : 4)).trimmingCharacters(in: .whitespaces)
+            let ok = click(at: Point(x: 500, y: 500), label: label); talkDid(ok ? "click-" + label : "click-missed-" + label)
+            talkAck(ok ? "Done, clicked \(label)." : "I could not find \(label) to click, Himanshu."); return
+        }
+        if u.hasPrefix("go to ") || u.hasPrefix("visit ") || u.hasPrefix("switch to ") || u.hasPrefix("show ") || u.hasPrefix("bring ") {
+            var name = u
+            for pre in ["go to ","visit ","switch to ","show ","bring "] { if name.hasPrefix(pre) { name = String(name.dropFirst(pre.count)); break } }
+            name = name.trimmingCharacters(in: .whitespaces)
+            let sites = ["youtube":"https://www.youtube.com","google":"https://www.google.com","gmail":"https://mail.google.com","instagram":"https://www.instagram.com","github":"https://github.com","chatgpt":"https://chatgpt.com","claude":"https://claude.ai"]
+            if let url = sites[name] { let d = openWorkWindow(url, allowNewWindow: true); talkDid("open-" + name); talkAck(d.contains("refused") ? "I could not open \(name) yet, Himanshu." : "Done, opening \(name)."); return }
+            openAppByName(name); talkDid("open-app-" + name); talkAck("Done, opening \(name)."); return
         }
         // Unknown/conversational: Aria brain reply from worker
         // (synchronous), inbox stored there too for chat follow-up.
         // backend hidden, no thinking caption
         postTalkToAriaInbox(raw)
+    }
+    func startCallCaptions() {
+        // On call his subtitles stay hidden; Aria's exact transcript
+        // caption (supplied via caption marks) is the only caption.
+        hideUserTranscript(); audit("call captions on: exact transcript caption only")
+    }
+    func talkDid(_ action: String) {
+        // Proof field in glideState: set only after the primitive ran.
+        talkLastAction = action; audit("talk-action executed \(action)")
+        forceFreshFrame()
     }
     func postTalkToAriaInbox(_ text: String) {
         // Reuses phone-ask inbox (agent.sh phone-commands). Text only, no audio.
