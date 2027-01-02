@@ -3942,6 +3942,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             // The old y<130 tab-strip hard block is gone; duplicate
             // tabs are still prevented by the repeat guard above and
             // URL navigation never clicks (urlNav).
+            // AD-KILLER pre-click guard (2 Jan 2027): if an ad
+            // popup covers the click point, kill it first and then
+            // click the original target; if it cannot be killed,
+            // abort instead of tapping the popup (Claim risk).
+            if marks.click == true, let pt = marks.pointer, !urlNav {
+                let adDetail = self.killAdPopup(blockingPoint: self.cgPoint(for: pt), source: "pre-click")
+                if adDetail.hasPrefix("adStillPresent") {
+                    self.lastGlideDodgeDetail = adDetail + " click-aborted"
+                    self.audit("adKiller pre-click abort: \(adDetail)")
+                    self.showCaption("A popup is still blocking that spot, so I stopped the click instead of tapping the popup.", at: nil, centre: true)
+                    if !(marks.typeText ?? "").isEmpty {
+                        self.sendAck(marks: marks, action: "guardMismatch", startedAt: actStart, detail: self.lastGlideDodgeDetail)
+                    }
+                    return
+                }
+            }
             if marks.click == true, let pt = marks.pointer, !urlNav {
                 self.audit("click \(marks.button ?? "left") x\(marks.clickCount ?? 1) at \(Int(pt.x)),\(Int(pt.y)) label=\(marks.targetLabel ?? "-")")
                 self.click(at: pt, button: marks.button ?? "left", count: marks.clickCount ?? 1, label: marks.targetLabel, holdMs: marks.clickHold)
@@ -4208,6 +4224,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if let sc = step.schemeURL, !sc.isEmpty { openSchemeURL(sc) }
         if let pt = step.pointer, step.moveCursor == true || step.click == true || step.scrollY != nil || step.dragTo != nil { moveCursor(to: pt) }
         if step.click == true, let pt = step.pointer {
+            // AD-KILLER pre-click guard, macro steps too: kill a
+            // blocking ad first; still present = abort the macro
+            // rather than tap the popup.
+            let adDetail = killAdPopup(blockingPoint: cgPoint(for: pt), source: "pre-click")
+            if adDetail.hasPrefix("adStillPresent") {
+                lastGlideDodgeDetail = adDetail + " macro-click-aborted"
+                audit("adKiller macro pre-click abort: \(adDetail)")
+                showCaption("A popup is still blocking that spot, so I stopped the click instead of tapping the popup.", at: nil, centre: true)
+                return false
+            }
             audit("macro click at \(Int(pt.x)),\(Int(pt.y)) label=\(step.targetLabel ?? "-")")
             if !click(at: pt, button: step.button ?? "left", count: step.clickCount ?? 1, label: step.targetLabel, holdMs: step.clickHold) {
                 return false
@@ -5594,6 +5620,216 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         showCaption("I could not find the exact \(label) button, so I am locating it again.", at: nil, centre: true)
         return "dialogButton-not-found re-locate"
     }
+    // MARK: - AD-KILLER (2 Jan 2027, Himanshu: Turbo VPN discount
+    // ad blocked Connect -- "anytime ad comes in way just kill it,
+    // literally block ads"). MERGE NOTE build70: this is ONE
+    // self-contained hunk (this section + killAd case in
+    // performRecoveryAction + two pre-click guards); it rides
+    // build70 and must not publish until macOS CI compile proof.
+    // Safety contract: a dismiss control is clicked ONLY when ad
+    // evidence text and an exact-match dismiss label share one
+    // popup container in the frontmost app (never the talking
+    // window, never Glide itself). Claim/buy/subscribe/upgrade/
+    // allow labels are deny-listed and can never be the clicked
+    // label. Traffic-light AXCloseButton is excluded, so a user
+    // window is never closed. No blind outside click ever: the
+    // only routes are exact AX dismiss centre, else one Esc,
+    // else report adStillPresent and abort the blocked click.
+    // Every outcome is audit-logged and verified by re-scan +
+    // fresh frame before adKilled is claimed.
+    struct AdPopupHit {
+        var dismissFrame: CGRect?
+        var dismissLabel: String
+        var evidence: String
+        var container: CGRect
+        var appName: String
+    }
+    var lastAdScanCleanAt = Date.distantPast
+    var lastAdScanCleanKey = ""
+    static let adEvidencePhrases = ["% off", "discount", "claim your",
+        "claim now", "limited time", "limited offer", "special offer",
+        "exclusive offer", "offer ends", "save up to", "upgrade now",
+        "upgrade to premium", "go premium", "get premium", "try premium",
+        "unlock premium", "subscribe now", "free trial", "buy now",
+        "don't miss", "don’t miss", "act now", "sponsored",
+        "advertisement", "flash sale", "deal of the day", "remove ads",
+        "ad-free", "get pro", "go pro", "unlock pro"]
+    static let adDismissLabels: Set<String> = ["close", "dismiss",
+        "no thanks", "no, thanks", "not now", "maybe later",
+        "remind me later", "later", "skip", "skip ad", "skip ads",
+        "close ad", "dismiss ad", "×", "✕", "✖"]
+    static let adDenyPhrases = ["claim", "buy", "subscribe", "upgrade",
+        "purchase", "allow", "continue", "unlock", "premium", "get ",
+        "start", "try ", "yes"]
+    // Bounded AX scan of the frontmost app's windows (talking
+    // window skipped). With blockingPoint set, the popup container
+    // must cover that point -- an ad elsewhere on the page is not
+    // "in the way" and is left alone. Container must be a popup
+    // subtree (<=90% of window) unless the window itself is a
+    // sheet/dialog/small popup window, so whole-page text plus a
+    // stray Close button can never trigger a kill.
+    func scanForAdPopup(blockingPoint: CGPoint?) -> AdPopupHit? {
+        guard accessibilityTrusted else { return nil }
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
+        let appName = app.localizedName ?? "app"
+        if appName.lowercased().contains("muse") { return nil }
+        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        var winsRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &winsRef) == .success,
+              let wins = winsRef as? [AXUIElement] else { return nil }
+        let primary = NSScreen.screens.first ?? NSScreen.main!
+        let screenArea = primary.frame.width * primary.frame.height
+        let deadline = Date().addingTimeInterval(0.35)
+        for win in wins {
+            if isTalkingWindowTitle(axString(win, kAXTitleAttribute as String)) { continue }
+            guard let winFrame = axFrame(win) else { continue }
+            let winArea = winFrame.width * winFrame.height
+            let subrole = axString(win, kAXSubroleAttribute as String)
+            let modalish = subrole == "AXSheet" || subrole == "AXDialog"
+                || subrole == "AXSystemDialog" || winArea < screenArea * 0.55
+            var frames: [CGRect?] = []
+            var parents: [Int] = []
+            var evidence: [String] = []
+            var dismiss: [(Int, String)] = []
+            var queue: [(AXUIElement, Int, Int)] = [(win, -1, 0)]
+            var head = 0
+            while head < queue.count && frames.count < 3000 && Date() < deadline {
+                let (el, parent, depth) = queue[head]; head += 1
+                let idx = frames.count
+                frames.append(axFrame(el)); parents.append(parent)
+                let role = axString(el, kAXRoleAttribute as String)
+                let sub = axString(el, kAXSubroleAttribute as String)
+                let names = [axString(el, kAXTitleAttribute as String),
+                             axString(el, kAXDescriptionAttribute as String),
+                             axString(el, kAXValueAttribute as String)]
+                let text = names.joined(separator: " ").lowercased()
+                var ev = ""
+                for p in Self.adEvidencePhrases where text.contains(p) { ev = p; break }
+                evidence.append(ev)
+                if ["AXButton", "AXLink", "AXMenuItem"].contains(role),
+                   sub != "AXCloseButton" && sub != "AXMinimizeButton" && sub != "AXZoomButton" {
+                    for name in names {
+                        let n = normalizeLabel(name)
+                        if Self.adDismissLabels.contains(n),
+                           !Self.adDenyPhrases.contains(where: { n.contains($0) }) {
+                            dismiss.append((idx, name)); break
+                        }
+                    }
+                }
+                if depth < 16 {
+                    var kidsRef: CFTypeRef?
+                    if AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &kidsRef) == .success,
+                       let kids = kidsRef as? [AXUIElement] {
+                        for k in kids.prefix(200) { queue.append((k, idx, depth + 1)) }
+                    }
+                }
+            }
+            // Subtree evidence: BFS parent index < child index, so a
+            // reverse pass propagates each phrase up to the window.
+            var subtreeEv = evidence
+            if frames.count > 1 {
+                for i in stride(from: frames.count - 1, through: 1, by: -1) {
+                    if !subtreeEv[i].isEmpty && parents[i] >= 0 && subtreeEv[parents[i]].isEmpty {
+                        subtreeEv[parents[i]] = subtreeEv[i]
+                    }
+                }
+            }
+            func containerOK(_ f: CGRect) -> Bool {
+                if let bp = blockingPoint, !f.insetBy(dx: -4, dy: -4).contains(bp) { return false }
+                return modalish || f.width * f.height <= winArea * 0.9
+            }
+            // Tier A: exact dismiss label inside an evidence
+            // container; smallest qualifying container wins.
+            var best: AdPopupHit?
+            var bestArea = CGFloat.greatestFiniteMagnitude
+            for (dIdx, label) in dismiss {
+                guard let dFrame = frames[dIdx] else { continue }
+                var cur = parents[dIdx]
+                while cur >= 0 {
+                    if !subtreeEv[cur].isEmpty, let cf = frames[cur], containerOK(cf) {
+                        let area = cf.width * cf.height
+                        if area < bestArea {
+                            bestArea = area
+                            best = AdPopupHit(dismissFrame: dFrame, dismissLabel: label,
+                                              evidence: subtreeEv[cur], container: cf, appName: appName)
+                        }
+                        break
+                    }
+                    cur = parents[cur]
+                }
+            }
+            if let best = best { return best }
+            // Tier B: evidence but no AX dismiss (canvas ad) -- Esc
+            // candidate only, never an outside click.
+            for i in 0..<frames.count where !evidence[i].isEmpty {
+                var cur = i
+                while cur >= 0 {
+                    if let cf = frames[cur], containerOK(cf),
+                       cf.width * cf.height > (frames[i]?.width ?? 0) * (frames[i]?.height ?? 0) {
+                        return AdPopupHit(dismissFrame: nil, dismissLabel: "",
+                                          evidence: evidence[i], container: cf, appName: appName)
+                    }
+                    cur = parents[cur]
+                }
+                if modalish, blockingPoint == nil || winFrame.contains(blockingPoint!) {
+                    return AdPopupHit(dismissFrame: nil, dismissLabel: "",
+                                      evidence: evidence[i], container: winFrame, appName: appName)
+                }
+            }
+        }
+        return nil
+    }
+    @discardableResult
+    func killAdPopup(blockingPoint: CGPoint?, source: String) -> String {
+        let frontName = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
+        let key = frontName + "|" + (blockingPoint.map { "\(Int($0.x / 40)),\(Int($0.y / 40))" } ?? "explicit")
+        // Latency: a clean pre-click scan is trusted for 1.5s in
+        // the same app/area; explicit killad always re-scans.
+        if source == "pre-click", key == lastAdScanCleanKey,
+           Date().timeIntervalSince(lastAdScanCleanAt) < 1.5 {
+            return "noAdFound-cached"
+        }
+        guard let hit = scanForAdPopup(blockingPoint: blockingPoint) else {
+            lastAdScanCleanKey = key; lastAdScanCleanAt = Date()
+            audit("adKiller source=\(source) app=\(frontName) result=noAdFound")
+            return "noAdFound"
+        }
+        lastAdScanCleanKey = ""
+        if let df = hit.dismissFrame {
+            let c = CGPoint(x: df.midX, y: df.midY)
+            audit("adKiller source=\(source) app=\(hit.appName) evidence='\(hit.evidence)' dismiss='\(hit.dismissLabel)' centre=\(Int(c.x)),\(Int(c.y))")
+            guard guardSyntheticPoint(c, what: "killAd") else {
+                return "adStillPresent-glide-dodge-blocked evidence='\(hit.evidence)' app=\(hit.appName)"
+            }
+            // Exact dismiss centre, no AX snap (snap could drift
+            // toward a neighbouring Claim button).
+            suppressMouseUntil = Date().addingTimeInterval(0.25)
+            CGWarpMouseCursorPosition(c); CGAssociateMouseAndMouseCursorPosition(1)
+            Thread.sleep(forTimeInterval: 0.06)
+            CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: c, mouseButton: .left)?.post(tap: .cghidEventTap)
+            Thread.sleep(forTimeInterval: 0.1)
+            CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: c, mouseButton: .left)?.post(tap: .cghidEventTap)
+            Thread.sleep(forTimeInterval: 0.35)
+            let gone = scanForAdPopup(blockingPoint: blockingPoint)?.evidence != hit.evidence
+            audit("adKiller result=\(gone ? "adKilled" : "adStillPresent") route=dismiss-label label='\(hit.dismissLabel)' verified-gone=\(gone)")
+            if gone { showCaption("I closed the popup that was blocking the way.", at: nil, centre: true) }
+            forceFreshFrame()
+            return gone
+                ? "adKilled label='\(hit.dismissLabel)' evidence='\(hit.evidence)' app=\(hit.appName) verified-gone=true"
+                : "adStillPresent label='\(hit.dismissLabel)' evidence='\(hit.evidence)' app=\(hit.appName) verified-gone=false"
+        }
+        audit("adKiller source=\(source) app=\(hit.appName) evidence='\(hit.evidence)' no AX dismiss label, trying Esc once, no outside click")
+        pressKey(53) // Esc
+        Thread.sleep(forTimeInterval: 0.35)
+        let gone = scanForAdPopup(blockingPoint: blockingPoint)?.evidence != hit.evidence
+        audit("adKiller result=\(gone ? "adKilled" : "adStillPresent") route=esc evidence='\(hit.evidence)' verified-gone=\(gone)")
+        if gone { showCaption("I closed the popup that was blocking the way.", at: nil, centre: true) }
+        forceFreshFrame()
+        return gone
+            ? "adKilled route=esc evidence='\(hit.evidence)' app=\(hit.appName) verified-gone=true"
+            : "adStillPresent route=esc-failed evidence='\(hit.evidence)' app=\(hit.appName) verified-gone=false no-outside-click"
+    }
     // Every regular app's AX windows (the Window-menu equivalent):
     // reuse/raise what already exists, never open a duplicate.
     // v2.6 instant switch: frontmost app first, then Chrome/Muse,
@@ -6627,6 +6863,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 }
             }
             if !clicked { audit("skipAd: no Skip button in AX tree (ad may be unskippable or not loaded)") }
+        case "killAd":
+            // AD-KILLER explicit route (agent killad [x y]): same
+            // evidence-gated dismiss/Esc ladder as the pre-click
+            // guard; pointer, when given, is the blocked point.
+            let detail = killAdPopup(blockingPoint: marks?.pointer.map { cgPoint(for: $0) }, source: "explicit")
+            forceFreshFrame(); return detail
         case "recordStart", "startScreenRecording":
             forceFreshFrame(); return startRecording(source: "macro-voice")
         case "pullUpCamera":
