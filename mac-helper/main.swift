@@ -357,7 +357,6 @@ final class GlideRecordCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
     func stream(_ stream: SCStream, didStopWithError error: Error) { onError?() }
 }
-
 #endif
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
@@ -544,7 +543,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // no manual toggle). Visible ● TALK/MIC indicator whenever mic is
     // live. Call present = captions only, commands hand off to call
     // (playback speech never a command); call end = commands resume.
-    var talkAuto=true; var talkUserStopped=false; var talkCallActive=false; var talkAutoPrompted=false; var callCapOn=false; var callCapGen=0; var callCapPartial=""
+    var talkAuto=true; var talkUserStopped=false; var talkCallActive=false; var talkAutoPrompted=false
     var talkOn=false; var talkUserWindow: NSWindow?; var talkUserLabel: NSTextField?; var talkReplyTimer: Timer?; var talkReplyGen=0; var talkPreRoll: [AVAudioPCMBuffer]=[]; var talkPreRollLock=NSLock(); var talkEngine: AVAudioEngine?; var talkRecognizer: SFSpeechRecognizer?; var talkRequest: SFSpeechAudioBufferRecognitionRequest?; var talkTask: SFSpeechRecognitionTask?; var talkPartial=""; var talkLastCaptionAt=Date.distantPast; var talkSilenceTimer: Timer?; var talkStartedAt=Date.distantPast; var talkLastCommand=""; var talkLastAck=""; var talkCaptionMs = -1; var talkGeneration=0
     var recordAudioInput: AVAssetWriterInput?
     var voiceRecording = false; var voiceWriter: AVAssetWriter?
@@ -1828,7 +1827,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "dodgePendingClick": barDodgePendingClick,
             "cursor": ["x": Int(cursor.x / max(1, sf.width) * 1000),
                        "y": Int(cursor.y / max(1, sf.height) * 1000)],
-            "build": Self.glideBuild, "version": "3.2.5", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(600)), "talkLastCommand": String(talkLastCommand.suffix(600)), "talkLastAck": String(talkLastAck.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true, "callCaptionOn": callCapOn, "callCaptionPartial": String(callCapPartial.suffix(300)),
+            "build": Self.glideBuild, "version": "3.2.6", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(160)), "talkLastCommand": String(talkLastCommand.suffix(160)), "talkLastAck": String(talkLastAck.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true,
             "camPipPreset": camPipPreset, "camPipHidden": camPipHidden,
             "captionVisible": captionWindow?.isVisible == true, "captionChars": lastCaptionText.count,
             "layoutMode": layoutMode, "layoutCorner": layoutCorner,
@@ -2162,13 +2161,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
-    // build73: Aria caption yellow font; ONLY you/your/Himanshu in
-    // black FONT. No highlighter, no white anywhere in the caption.
+    // build71: dynamic word-by-word Aria captions, lime/white text;
+    // ONLY pronoun you + referring words get black highlight.
     func blackHighlightReferringWords(_ text: String, font: NSFont) -> NSAttributedString {
         let para = NSMutableParagraphStyle(); para.alignment = .center; para.lineBreakMode = .byWordWrapping
-        let yellow = NSColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1) // Aria yellow font
-        let out = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: yellow, .paragraphStyle: para]) // rest yellow
-        let pattern = "\\b(Aria|you|your|yours|yourself|Himanshu)\\b" // person words
+        let lime = NSColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1) // rest yellow; you/Himanshu black highlight
+        let out = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: lime, .paragraphStyle: para]) // rest yellow
+        let pattern = "\\b(Aria|you|your|yours|yourself|Himanshu)\\b"
         if let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
             for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
                 out.addAttributes([.foregroundColor: NSColor.black, .font: NSFont.systemFont(ofSize: font.pointSize, weight: .black)], range: m.range) // person words black bold font, no highlight, no white
@@ -2238,12 +2237,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             // v1.14 Skydive-style: transparent glass, text floats over
             // the app -- no solid pill blocking the screen.
             fx.material = .hudWindow; fx.blendingMode = .behindWindow; fx.state = .active
-            fx.alphaValue = 0.45 // build73 transparent glass; yellow font, black-font pronouns, no highlighter
+            fx.alphaValue = 0.45 // build71 transparent; only you/referring words black-highlighted, not entire caption
             fx.wantsLayer = true; fx.layer?.cornerRadius = min(33, frame.height / 2); fx.layer?.masksToBounds = true
             fx.layer?.borderWidth = 1.2; fx.layer?.borderColor = NSColor(red: 0.78, green: 0.95, blue: 0.21, alpha: 0.9).cgColor // signal lime
             fx.autoresizingMask = [.width, .height]
             let label = NSTextField(labelWithString: text)
-            label.font = font; label.textColor = NSColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1) // Aria yellow font, you/Himanshu black font
+            label.font = font; label.textColor = NSColor(red: 1.0, green: 0.84, blue: 0.04, alpha: 1) // Aria yellow, you/Himanshu black highlight
             label.alignment = .center; label.lineBreakMode = .byWordWrapping
             label.maximumNumberOfLines = 0
             label.cell?.usesSingleLineMode = false
@@ -2424,7 +2423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         screenRecordingGranted = CGPreflightScreenCaptureAccess()
         let ago = Int(Date().timeIntervalSince(lastFrameOKAt))
         menu.removeAllItems()
-        menu.addItem(NSMenuItem(title: "About Glide v3.2.5 (build 75)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
+        menu.addItem(NSMenuItem(title: "About Glide v3.2.6 (build 76)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
         menu.addItem(NSMenuItem(title: "Screen capture: \(ago < 5 ? "LIVE (the latest frame arrived \(ago) seconds ago)" : "OFF, so please turn Screen Recording on.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Screen Recording: \(screenRecordingGranted ? "ON" : "OFF, so please turn Glide on in Settings, Privacy and Security, Screen Recording, and then reopen the app.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "\(permissionPageName()): \(accessibilityTrusted ? "ON" : "OFF, so please allow Glide in Settings.")", action: nil, keyEquivalent: ""))
@@ -6538,7 +6537,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     var lastLayoutDetail = ""
     var lastTalkFrame: CGRect?
     var lastWorkFrame: CGRect?
-    static let glideBuild = 75
+    static let glideBuild = 76
     func pinTalkingWindowVisible(reason: String) {
         if typingActive {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
@@ -6899,10 +6898,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         case "micOn": forceFreshFrame(); return setMic(true, source: "macro")
         case "micOff": forceFreshFrame(); return setMic(false, source: "macro")
         case "talkOn": forceFreshFrame(); return setTalk(true, source: "macro")
-        case "talkCommand": // build74 live proof: exact voice-command path
-            let cmd = marks?.typeText ?? ""
-            showUserTranscript(cmd); executeTalkCommand(cmd); forceFreshFrame(); return "talk-command executed: \(cmd.prefix(80))"
-        case "callOut": forceFreshFrame(); return callOut()
         case "talkOff": forceFreshFrame(); return setTalk(false, source: "macro")
         case "voiceStart": forceFreshFrame(); return startVoiceNote(source: "macro")
         case "voiceStop": forceFreshFrame(); return stopVoiceNote(reason: "macro")
@@ -6946,7 +6941,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "frameAgeMs": lastCapturedAtMs > 0 ? Int(Date().timeIntervalSince1970 * 1000) - lastCapturedAtMs : -1,
             "encodeMs": Int(lastEncodeMs), "uploadRttMs": Int(lastUploadRttMs),
             "frameBytes": lastFrameBytes, "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording,
-            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.5",
+            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.6",
         ]
         guard let payload = try? JSONSerialization.data(withJSONObject: body) else {
             audit("sendAck json failed, ack dropped"); return
@@ -7569,9 +7564,8 @@ extension AppDelegate {
             audit("talk call-handoff callActive=\(callPresent)")
             if callPresent {
                 hideUserTranscript() // on call: his subtitles hidden entirely, only Aria captions
-                startCallCaptions() // Aria voice (system audio) -> exact transcript caption word-by-word automatically
+                showCaption("Call detected, so your subtitles are hidden and only my captions will show.", at: nil, centre: true)
             } else {
-                stopCallCaptions()
                 showCaption("Call ended, so Talk commands are back on automatically and you can just speak.", at: nil, centre: true)
                 autoEnableTalk(source: "call-ended")
             }
@@ -7579,73 +7573,6 @@ extension AppDelegate {
         } else if !callPresent && !talkOn {
             autoEnableTalk(source: "watcher") // mic on entire usage, self-heal
         }
-    }
-
-    // build73 on-call Aria captions: system-audio (speaker output)
-    // transcription, so whatever Aria talks appears automatically
-    // word-by-word as an exact transcript caption. His mic voice is
-    // never in this stream, so his subtitles stay hidden on call.
-    // On-device en-IN recognition only, audio never stored/uploaded.
-    func startCallCaptions() {
-        guard !callCapOn else { return }
-        callCapOn = true; callCapGen += 1
-        audit("call-caption start system-audio exact transcript")
-        startCallCaptionRecognition(gen: callCapGen)
-    }
-    func stopCallCaptions() {
-        guard callCapOn else { return }
-        callCapOn = false; callCapGen += 1; callCapPartial = ""
-        callCapTask?.cancel(); callCapTask = nil; callCapRequest = nil
-        audit("call-caption stop")
-    }
-    var callCapRequest: SFSpeechAudioBufferRecognitionRequest?
-    var callCapTask: SFSpeechRecognitionTask?
-    var callCapRecognizer: SFSpeechRecognizer?
-    func startCallCaptionRecognition(gen: Int) {
-        guard callCapOn, gen == callCapGen else { return }
-        if callCapRecognizer == nil {
-            callCapRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-IN"))
-                ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
-        }
-        guard let rec = callCapRecognizer, rec.isAvailable, rec.supportsOnDeviceRecognition else {
-            audit("call-caption recognizer unavailable"); return
-        }
-        callCapTask?.cancel()
-        let req = SFSpeechAudioBufferRecognitionRequest()
-        req.shouldReportPartialResults = true // word-by-word as she talks
-        req.requiresOnDeviceRecognition = true
-        req.taskHint = .dictation
-        req.contextualStrings = ["Aria","Himanshu","Glide","ForgeCut","Hinglish"]
-        if #available(macOS 13.0, *) { req.addsPunctuation = true }
-        callCapRequest = req; callCapPartial = ""
-        callCapTask = rec.recognitionTask(with: req) { [weak self] result, error in
-            guard let self = self, self.callCapOn, gen == self.callCapGen else { return }
-            if let result = result {
-                let text = result.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !text.isEmpty && text != self.callCapPartial {
-                    self.callCapPartial = text
-                    self.hideUserTranscript()
-                    self.showCaption(text, at: nil, centre: true) // exact transcript caption
-                }
-                if result.isFinal {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-                        guard let self = self, self.callCapOn, gen == self.callCapGen else { return }
-                        self.startCallCaptionRecognition(gen: gen)
-                    }
-                }
-            }
-            if error != nil {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
-                    guard let self = self, self.callCapOn, gen == self.callCapGen else { return }
-                    self.startCallCaptionRecognition(gen: gen)
-                }
-            }
-        }
-    }
-    func appendCallCaptionAudio(_ buf: CMSampleBuffer) {
-        guard callCapOn else { return }
-        if callCapRequest == nil { startCallCaptionRecognition(gen: callCapGen) }
-        callCapRequest?.appendAudioSampleBuffer(buf)
     }
     func startTalkRecognition() {
         guard talkOn, let rec = talkRecognizer else { return }
@@ -7738,12 +7665,12 @@ extension AppDelegate {
         talkReplyGen += 1; let gen = talkReplyGen
         talkReplyTimer?.invalidate()
         let words = text.split(separator: " ").map(String.init)
-        if words.count <= 3 { showCaption(text, at: nil, centre: true); forceFreshFrame(); return } // exact transcript caption, no prefix added
+        if words.count <= 3 { showCaption(text, at: nil, centre: true); forceFreshFrame(); return }
         var shown = 0
         talkReplyTimer = Timer.scheduledTimer(withTimeInterval: 0.09, repeats: true) { [weak self] timer in
             guard let self = self, gen == self.talkReplyGen else { timer.invalidate(); return }
             shown += 1
-            self.showCaption(words.prefix(shown).joined(separator: " "), at: nil, centre: true) // exact transcript, word-by-word
+            self.showCaption(words.prefix(shown).joined(separator: " "), at: nil, centre: true)
             if shown >= words.count { timer.invalidate(); self.forceFreshFrame() }
         }
         RunLoop.main.add(talkReplyTimer!, forMode: .common)
@@ -7753,9 +7680,6 @@ extension AppDelegate {
         // Off call only: his words small + separate, above Aria caption.
         if talkCallActive { hideUserTranscript(); return }
         let screen = NSScreen.screens.first ?? NSScreen.main!
-        // build73: really small blue transcript, larger context
-        // window so long talk stays visible (wide, multi-line,
-        // last 600 chars) without covering the work.
         let font = NSFont.systemFont(ofSize: 12, weight: .medium)
         let maxW = screen.frame.width * 0.86
         let shown = String(text.suffix(600))
@@ -7773,7 +7697,7 @@ extension AppDelegate {
             fx.wantsLayer = true; fx.layer?.cornerRadius = 14; fx.layer?.masksToBounds = true
             fx.autoresizingMask = [.width, .height]
             let label = NSTextField(labelWithString: "")
-            label.font = font; label.textColor = NSColor(red: 0.35, green: 0.62, blue: 1.0, alpha: 0.95) // his small blue transcript
+            label.font = font; label.textColor = NSColor(red: 0.35, green: 0.62, blue: 1.0, alpha: 0.95) // his small blue transcript // his muted blue-grey, distinct from Aria lime
             label.alignment = .center; label.lineBreakMode = .byWordWrapping; label.maximumNumberOfLines = 0
             label.cell?.usesSingleLineMode = false; label.cell?.wraps = true; label.cell?.truncatesLastVisibleLine = false
             label.autoresizingMask = [.width, .height]
@@ -7790,31 +7714,6 @@ extension AppDelegate {
         talkUserWindow?.orderFrontRegardless()
     }
     func hideUserTranscript() { talkUserWindow?.orderOut(nil) }
-    // build74 call-out: click the Muse call button in the talking
-    // window, go live, voice ready. AX label first (Call/Voice),
-    // verified by talkCallActive handoff; never closes talking window.
-    func callOut() -> String {
-        _ = performRecoveryAction("talkingWindow", marks: nil)
-        showCaption("I am clicking the call button and going live now, Himanshu.", at: nil, centre: true)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            guard let self = self else { return }
-            var ok = self.click(at: Point(x: 500, y: 500), label: "Call")
-            if !ok { ok = self.click(at: Point(x: 500, y: 500), label: "Voice") }
-            let r = ok ? "clicked" : "not found"
-            self.audit("call-out click \(r)")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-                guard let self = self else { return }
-                self.talkCallHandoffTick()
-                if self.talkCallActive {
-                    self.showCaption("We are live, Himanshu, and my voice is ready.", at: nil, centre: true)
-                } else {
-                    self.showCaption("I clicked call, Himanshu. If a permission prompt appears, I will handle Allow myself.", at: nil, centre: true)
-                }
-                self.forceFreshFrame()
-            }
-        }
-        return "call-out started"
-    }
     func executeTalkCommand(_ raw: String) {
         let t = raw.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
         talkLastCommand = raw; audit("talk-command chars=\(raw.count)")
@@ -7822,7 +7721,7 @@ extension AppDelegate {
         // Talk is explicit toggle, user speaking to Glide directly.
         if t.contains("talk off") || t.contains("stop listening") || t == "stop talk" { _ = setTalk(false, source: "voice"); return }
         if talkCallActive { hideUserTranscript(); audit("talk on-call: his subtitles hidden, handed off to call"); return } // playback/call speech never executes here
-        if t.contains("equal split") || t == "equal" { applyLayout(mode: "equal", corner: layoutCorner) { d in self.audit("talk layout equal \(d)") }; talkAck("Done, equal split."); return } // action + reply same instant
+        if t.contains("equal split") || t == "equal" { applyLayout(mode: "equal", corner: layoutCorner) { d in self.audit("talk layout equal \(d)") }; talkAck("Done, equal split."); return }
         if t.contains("three fourth") || t.contains("three-fourth") { applyLayout(mode: "threefourth", corner: layoutCorner) { d in self.audit("talk layout threefourth \(d)") }; talkAck("Done, three-fourth split."); return }
         if t.contains("corner") && (t.contains("layout") || t.contains("hover") || t.contains("go")) { applyLayout(mode: "corner", corner: layoutCorner) { d in self.audit("talk layout corner \(d)") }; talkAck("Done, corner layout."); return }
         if t.contains("start recording") || t.contains("start record") { talkAck("Done, recording started. " + startRecording(source: "talk")); return }
@@ -7835,8 +7734,7 @@ extension AppDelegate {
         if t == "press escape" || t == "escape" { pressKey(53); talkAck("Done, pressed Escape."); return }
         if t.hasPrefix("type ") {
             let text = String(raw.dropFirst(5))
-            typeWithFocusCheck(text, attempt: 0) { [weak self] ok, detail in if !ok { self?.talkAck("I could not type that, so please click in the text box first.") }; self?.audit("talk type ok=\(ok) \(detail)") }
-            talkAck("Done, typing it for you now.") // action + reply same instant
+            typeWithFocusCheck(text, attempt: 0) { [weak self] ok, detail in self?.talkAck(ok ? "Done, typed it for you." : "I could not type that, so please click in the text box first. \(detail)") }
             return
         }
         if t.hasPrefix("open ") {
@@ -7846,37 +7744,9 @@ extension AppDelegate {
             if name.contains(".") && !name.contains(" ") { talkAck("Done, opening \(name). " + openWorkWindow("https://" + name)); return }
             openAppByName(name); talkAck("Done, opening \(name)."); return
         }
-        // build74 broad action parser: natural/Hinglish commands act
-        // same instant, never reply-only. Filler stripped first.
-        var u = t
-        for f in ["aria ","please ","can you ","could you ","just ","abhi ","karo ","kar do ","theek hai "] { u = u.replacingOccurrences(of: f, with: "") }
-        u = u.trimmingCharacters(in: .whitespaces)
-        if u.contains("speed test") { talkAck("Done, running your speed test. " + openWorkWindow("https://fast.com")); return }
-        if u.contains("call aria") || u.contains("go live") || u.contains("start call") || u.contains("call button") { talkAck("Done, clicking the call button and going live."); _ = callOut(); return }
-        if u.contains("scroll") { let up = u.contains("up") || u.contains("upar"); scroll(dx: 0, dy: up ? -600 : 600); talkAck(up ? "Done, scrolled up." : "Done, scrolled down."); return }
-        if u.contains("close") || u.contains("band karo") || u.contains("band kar") { talkAck("Done, closing the topmost window. " + performRecoveryAction("closeTopmostWindow", marks: nil)); return }
-        if u.contains("full screen") || u.contains("fullscreen") || u.contains("maximize") || u.contains("maximise") { _ = performRecoveryAction("fullscreen", marks: nil); talkAck("Done, full screen."); return }
-        if u.contains("minimize") || u.contains("minimise") { _ = performRecoveryAction("minimizeWindow", marks: nil); talkAck("Done, minimised."); return }
-        if u.contains("volume up") || u.contains("sound up") || u.contains("awaaz badha") { _ = postMediaKey("volumeUp", count: 4); talkAck("Done, volume up."); return }
-        if u.contains("volume down") || u.contains("sound down") || u.contains("awaaz kam") { _ = postMediaKey("volumeDown", count: 4); talkAck("Done, volume down."); return }
-        if u == "mute" || u.contains("mute karo") { _ = postMediaKey("mute"); talkAck("Done, muted."); return }
-        if u.contains("play") || u.contains("pause") { _ = postMediaKey("playPause"); talkAck("Done."); return }
-        if u.contains("brightness up") { _ = postMediaKey("brightnessUp", count: 4); talkAck("Done, brightness up."); return }
-        if u.contains("brightness down") { _ = postMediaKey("brightnessDown", count: 4); talkAck("Done, brightness down."); return }
-        if u.hasPrefix("click ") {
-            let label = String(u.dropFirst(6)).trimmingCharacters(in: .whitespaces)
-            talkAck("Done, clicking \(label)."); _ = click(at: Point(x: 500, y: 500), label: label); return
-        }
-        if let r = u.range(of: "open ") {
-            let name = String(u[r.upperBound...]).trimmingCharacters(in: .whitespaces)
-            let sites = ["youtube":"https://www.youtube.com","google":"https://www.google.com","gmail":"https://mail.google.com","instagram":"https://www.instagram.com","github":"https://github.com","chatgpt":"https://chatgpt.com","claude":"https://claude.ai","fast.com":"https://fast.com"]
-            if let url = sites[name] { talkAck("Done, opening \(name). " + openWorkWindow(url)); return }
-            openAppByName(name); talkAck("Done, opening \(name)."); return
-        }
         // Unknown/conversational: Aria brain reply from worker
         // (synchronous), inbox stored there too for chat follow-up.
-        // Backend stays hidden: no thinking/sending caption, only
-        // the actual reply appears when it is ready.
+        // backend hidden, no thinking caption
         postTalkToAriaInbox(raw)
     }
     func postTalkToAriaInbox(_ text: String) {
@@ -7887,7 +7757,7 @@ extension AppDelegate {
         req.setValue(config.userToken, forHTTPHeaderField: "x-user-token")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["text": text, "source": "glide-talk"])
         URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
-            var reply = "I heard you clearly, Himanshu." // backend hidden, never mention sending/chat
+            var reply = "I heard you clearly, Himanshu." // backend hidden
             if let data = data, let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let r = obj["reply"] as? String, !r.isEmpty { reply = r }
             DispatchQueue.main.async { self?.talkAck(reply) }
