@@ -1,6 +1,7 @@
 #!/bin/bash
 # ForgeCut v1.2.0 (build 6) — ForgeAdda Mac video editor, native AVFoundation.
 set -e
+trap 'echo "::error::ForgeCut build failed at line $LINENO: $BASH_COMMAND"' ERR
 cd "$(dirname "$0")"
 APP="ForgeCut.app"
 rm -rf "$APP"
@@ -26,10 +27,15 @@ case "$HOST_ARCH" in
   *) echo "Unknown host arch: $HOST_ARCH"; exit 1 ;;
 esac
 echo "Host arch: $HOST_ARCH -- building $HOST_ARCH only"
+set +e
 swiftc -O -target "${HOST_ARCH}-apple-macos12.0" \
   -framework Cocoa -framework AVKit -framework QuartzCore -framework AVFoundation -framework CoreImage \
   -framework CryptoKit -framework Speech \
-  main.swift -o "$APP/Contents/MacOS/ForgeCut"
+  main.swift -o "$APP/Contents/MacOS/ForgeCut" > /tmp/forgecut-swiftc.log 2>&1
+SC=$?
+set -e
+cat /tmp/forgecut-swiftc.log
+if [ "$SC" -ne 0 ]; then echo "::error::swiftc exit $SC: $(grep -m5 'error:' /tmp/forgecut-swiftc.log | tr '\n' ' ' | cut -c1-900)"; exit "$SC"; fi
 chmod +x "$APP/Contents/MacOS/ForgeCut"
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "Aria Overlay Dev"; then
   codesign --force --deep --sign "Aria Overlay Dev" "$APP"
@@ -39,3 +45,17 @@ else
   echo "Signed ad-hoc (no stable identity found)"
 fi
 echo "Built $HOST_ARCH, macOS 12+: $APP"
+
+# --- CI shim (forgecut-ci branch only, NOT in packaged zip) ---
+"./ForgeCut.app/Contents/MacOS/ForgeCut" --version
+echo "::notice::ForgeCut compile OK, running selftest"
+set +e
+"./ForgeCut.app/Contents/MacOS/ForgeCut" --selftest > /tmp/forgecut-selftest.log 2>&1
+ST=$?
+set -e
+cat /tmp/forgecut-selftest.log
+if [ "$ST" -ne 0 ]; then echo "::error::ForgeCut selftest exit $ST: $(tail -c 800 /tmp/forgecut-selftest.log | tr '\n' ' ')"; exit "$ST"; fi
+rm -rf "Aria Overlay.app"
+cp -R "ForgeCut.app" "Aria Overlay.app"
+cp "ForgeCut.app/Contents/MacOS/ForgeCut" "Aria Overlay.app/Contents/MacOS/AriaOverlay"
+echo "CI shim: selftest passed, Aria Overlay.app alias ready for workflow"
