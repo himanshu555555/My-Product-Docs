@@ -7778,8 +7778,10 @@ extension AppDelegate {
         showCaption("I am clicking the call button and going live now, Himanshu.", at: nil, centre: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
             guard let self = self else { return }
-            var ok = self.click(at: Point(x: 500, y: 500), label: "Call")
-            if !ok { ok = self.click(at: Point(x: 500, y: 500), label: "Voice") }
+            var ok = false
+            for label in ["Call", "Voice call", "Voice", "Start voice", "Call Aria", "Talk"] {
+                if self.click(at: Point(x: 500, y: 500), label: label) { ok = true; break }
+            }
             let r = ok ? "clicked" : "not found"
             self.audit("call-out click \(r)")
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
@@ -7816,7 +7818,7 @@ extension AppDelegate {
         }
         if talkCallActive {
             hideUserTranscript()
-            let imperatives = ["open ", "close", "scroll", "click ", "press ", "tap ", "type ", "equal", "three fourth", "corner", "start recording", "stop recording", "check update", "update glide", "refresh", "reload", "go back", "go to ", "switch to ", "show ", "bring ", "call aria", "go live", "volume", "brightness", "mute", "play", "pause", "full screen", "fullscreen", "minimize", "minimise", "maximize", "speed test", "split"]
+            let imperatives = ["open ", "close", "scroll", "click ", "press ", "tap ", "type ", "equal", "three fourth", "corner", "start recording", "stop recording", "check update", "update glide", "refresh", "reload", "go back", "go to ", "switch to ", "show ", "bring ", "call aria", "go live", "voice it over", "voice over", "come on screen", "call me", "volume", "brightness", "mute", "play", "pause", "full screen", "fullscreen", "minimize", "minimise", "maximize", "speed test", "split"]
             let stripped = t.hasPrefix("aria ") ? String(t.dropFirst(5)) : t
             guard imperatives.contains(where: { stripped.hasPrefix($0) || stripped.contains("equal split") || stripped.contains("speed test") }) else {
                 audit("talk on-call conversational, no action, subtitles hidden"); return
@@ -7853,7 +7855,7 @@ extension AppDelegate {
         for f in ["aria ","please ","can you ","could you ","just ","abhi ","karo ","kar do ","theek hai "] { u = u.replacingOccurrences(of: f, with: "") }
         u = u.trimmingCharacters(in: .whitespaces)
         if u.contains("speed test") { let d = openWorkWindow("https://fast.com", allowNewWindow: true); talkDid("speed-test"); talkAck(d.contains("refused") ? "I could not open the speed test yet, Himanshu." : "Done, running your speed test."); return }
-        if u.contains("call aria") || u.contains("go live") || u.contains("start call") || u.contains("call button") { talkAck("Done, clicking the call button and going live."); _ = callOut(); return }
+        if u.contains("call aria") || u.contains("go live") || u.contains("start call") || u.contains("call button") || u.contains("voice it over") || u.contains("voice over") || u.contains("come on screen") || u.contains("call me") { talkAck("Done, clicking the call button and going live."); _ = callOut(); return }
         if u.contains("scroll") { let up = u.contains("up") || u.contains("upar"); scroll(dx: 0, dy: up ? -600 : 600); talkAck(up ? "Done, scrolled up." : "Done, scrolled down."); return }
         if u.contains("close") || u.contains("band karo") || u.contains("band kar") { talkAck("Done, closing the topmost window. " + performRecoveryAction("closeTopmostWindow", marks: nil)); return }
         if u.contains("full screen") || u.contains("fullscreen") || u.contains("maximize") || u.contains("maximise") { _ = performRecoveryAction("fullscreen", marks: nil); talkAck("Done, full screen."); return }
