@@ -1870,7 +1870,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "dodgePendingClick": barDodgePendingClick,
             "cursor": ["x": Int(cursor.x / max(1, sf.width) * 1000),
                        "y": Int(cursor.y / max(1, sf.height) * 1000)],
-            "build": Self.glideBuild, "version": "3.2.3", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(600)), "talkLastCommand": String(talkLastCommand.suffix(600)), "talkLastAck": String(talkLastAck.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true, "callCaptionOn": callCapOn, "callCaptionPartial": String(callCapPartial.suffix(300)),
+            "build": Self.glideBuild, "version": "3.2.4", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(600)), "talkLastCommand": String(talkLastCommand.suffix(600)), "talkLastAck": String(talkLastAck.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true, "callCaptionOn": callCapOn, "callCaptionPartial": String(callCapPartial.suffix(300)),
             "camPipPreset": camPipPreset, "camPipHidden": camPipHidden,
             "captionVisible": captionWindow?.isVisible == true, "captionChars": lastCaptionText.count,
             "layoutMode": layoutMode, "layoutCorner": layoutCorner,
@@ -2466,7 +2466,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         screenRecordingGranted = CGPreflightScreenCaptureAccess()
         let ago = Int(Date().timeIntervalSince(lastFrameOKAt))
         menu.removeAllItems()
-        menu.addItem(NSMenuItem(title: "About Glide v3.2.3 (build 73)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
+        menu.addItem(NSMenuItem(title: "About Glide v3.2.4 (build 74)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
         menu.addItem(NSMenuItem(title: "Screen capture: \(ago < 5 ? "LIVE (the latest frame arrived \(ago) seconds ago)" : "OFF, so please turn Screen Recording on.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Screen Recording: \(screenRecordingGranted ? "ON" : "OFF, so please turn Glide on in Settings, Privacy and Security, Screen Recording, and then reopen the app.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "\(permissionPageName()): \(accessibilityTrusted ? "ON" : "OFF, so please allow Glide in Settings.")", action: nil, keyEquivalent: ""))
@@ -6580,7 +6580,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     var lastLayoutDetail = ""
     var lastTalkFrame: CGRect?
     var lastWorkFrame: CGRect?
-    static let glideBuild = 73
+    static let glideBuild = 74
     func pinTalkingWindowVisible(reason: String) {
         if typingActive {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
@@ -6941,6 +6941,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         case "micOn": forceFreshFrame(); return setMic(true, source: "macro")
         case "micOff": forceFreshFrame(); return setMic(false, source: "macro")
         case "talkOn": forceFreshFrame(); return setTalk(true, source: "macro")
+        case "talkCommand": // build74 live proof: exact voice-command path
+            let cmd = marks?.typeText ?? ""
+            showUserTranscript(cmd); executeTalkCommand(cmd); forceFreshFrame(); return "talk-command executed: \(cmd.prefix(80))"
+        case "callOut": forceFreshFrame(); return callOut()
         case "talkOff": forceFreshFrame(); return setTalk(false, source: "macro")
         case "voiceStart": forceFreshFrame(); return startVoiceNote(source: "macro")
         case "voiceStop": forceFreshFrame(); return stopVoiceNote(reason: "macro")
@@ -6984,7 +6988,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "frameAgeMs": lastCapturedAtMs > 0 ? Int(Date().timeIntervalSince1970 * 1000) - lastCapturedAtMs : -1,
             "encodeMs": Int(lastEncodeMs), "uploadRttMs": Int(lastUploadRttMs),
             "frameBytes": lastFrameBytes, "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording,
-            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.3",
+            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.4",
         ]
         guard let payload = try? JSONSerialization.data(withJSONObject: body) else {
             audit("sendAck json failed, ack dropped"); return
@@ -7628,17 +7632,21 @@ extension AppDelegate {
         guard !callCapOn else { return }
         callCapOn = true; callCapGen += 1
         audit("call-caption start system-audio exact transcript")
+        #if canImport(ScreenCaptureKit)
         if #available(macOS 13.0, *) {
             CallCaptionCapture.shared.onSample = { [weak self] buf in self?.appendCallCaptionAudio(buf) }
             CallCaptionCapture.shared.onError = { [weak self] in self?.audit("call-caption capture error, caption marks still work") }
             CallCaptionCapture.shared.start()
             startCallCaptionRecognition(gen: callCapGen)
         } else { audit("call-caption needs macOS 13 system audio") }
+        #endif
     }
     func stopCallCaptions() {
         guard callCapOn else { return }
         callCapOn = false; callCapGen += 1; callCapPartial = ""
+        #if canImport(ScreenCaptureKit)
         if #available(macOS 13.0, *) { CallCaptionCapture.shared.stop() }
+        #endif
         callCapTask?.cancel(); callCapTask = nil; callCapRequest = nil
         audit("call-caption stop")
     }
@@ -7834,6 +7842,31 @@ extension AppDelegate {
         talkUserWindow?.orderFrontRegardless()
     }
     func hideUserTranscript() { talkUserWindow?.orderOut(nil) }
+    // build74 call-out: click the Muse call button in the talking
+    // window, go live, voice ready. AX label first (Call/Voice),
+    // verified by talkCallActive handoff; never closes talking window.
+    func callOut() -> String {
+        _ = performRecoveryAction("talkingWindow", marks: nil)
+        showCaption("I am clicking the call button and going live now, Himanshu.", at: nil, centre: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self = self else { return }
+            var ok = self.click(at: Point(x: 500, y: 500), label: "Call")
+            if !ok { ok = self.click(at: Point(x: 500, y: 500), label: "Voice") }
+            let r = ok ? "clicked" : "not found"
+            self.audit("call-out click \(r)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
+                guard let self = self else { return }
+                self.talkCallHandoffTick()
+                if self.talkCallActive {
+                    self.showCaption("We are live, Himanshu, and my voice is ready.", at: nil, centre: true)
+                } else {
+                    self.showCaption("I clicked call, Himanshu. If a permission prompt appears, I will handle Allow myself.", at: nil, centre: true)
+                }
+                self.forceFreshFrame()
+            }
+        }
+        return "call-out started"
+    }
     func executeTalkCommand(_ raw: String) {
         let t = raw.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
         talkLastCommand = raw; audit("talk-command chars=\(raw.count)")
@@ -7863,6 +7896,33 @@ extension AppDelegate {
             let sites = ["youtube":"https://www.youtube.com","google":"https://www.google.com","gmail":"https://mail.google.com","instagram":"https://www.instagram.com","github":"https://github.com","chatgpt":"https://chatgpt.com","claude":"https://claude.ai"]
             if let url = sites[name] { talkAck("Done, opening \(name) in the work window. " + openWorkWindow(url)); return }
             if name.contains(".") && !name.contains(" ") { talkAck("Done, opening \(name). " + openWorkWindow("https://" + name)); return }
+            openAppByName(name); talkAck("Done, opening \(name)."); return
+        }
+        // build74 broad action parser: natural/Hinglish commands act
+        // same instant, never reply-only. Filler stripped first.
+        var u = t
+        for f in ["aria ","please ","can you ","could you ","just ","abhi ","karo ","kar do ","theek hai "] { u = u.replacingOccurrences(of: f, with: "") }
+        u = u.trimmingCharacters(in: .whitespaces)
+        if u.contains("speed test") { talkAck("Done, running your speed test. " + openWorkWindow("https://fast.com")); return }
+        if u.contains("call aria") || u.contains("go live") || u.contains("start call") || u.contains("call button") { talkAck("Done, clicking the call button and going live."); _ = callOut(); return }
+        if u.contains("scroll") { let up = u.contains("up") || u.contains("upar"); scroll(dx: 0, dy: up ? -600 : 600); talkAck(up ? "Done, scrolled up." : "Done, scrolled down."); return }
+        if u.contains("close") || u.contains("band karo") || u.contains("band kar") { talkAck("Done, closing the topmost window. " + performRecoveryAction("closeTopmostWindow", marks: nil)); return }
+        if u.contains("full screen") || u.contains("fullscreen") || u.contains("maximize") || u.contains("maximise") { _ = performRecoveryAction("fullscreen", marks: nil); talkAck("Done, full screen."); return }
+        if u.contains("minimize") || u.contains("minimise") { _ = performRecoveryAction("minimizeWindow", marks: nil); talkAck("Done, minimised."); return }
+        if u.contains("volume up") || u.contains("sound up") || u.contains("awaaz badha") { _ = postMediaKey("volumeUp", count: 4); talkAck("Done, volume up."); return }
+        if u.contains("volume down") || u.contains("sound down") || u.contains("awaaz kam") { _ = postMediaKey("volumeDown", count: 4); talkAck("Done, volume down."); return }
+        if u == "mute" || u.contains("mute karo") { _ = postMediaKey("mute"); talkAck("Done, muted."); return }
+        if u.contains("play") || u.contains("pause") { _ = postMediaKey("playPause"); talkAck("Done."); return }
+        if u.contains("brightness up") { _ = postMediaKey("brightnessUp", count: 4); talkAck("Done, brightness up."); return }
+        if u.contains("brightness down") { _ = postMediaKey("brightnessDown", count: 4); talkAck("Done, brightness down."); return }
+        if u.hasPrefix("click ") {
+            let label = String(u.dropFirst(6)).trimmingCharacters(in: .whitespaces)
+            talkAck("Done, clicking \(label)."); _ = click(at: Point(x: 500, y: 500), label: label); return
+        }
+        if let r = u.range(of: "open ") {
+            let name = String(u[r.upperBound...]).trimmingCharacters(in: .whitespaces)
+            let sites = ["youtube":"https://www.youtube.com","google":"https://www.google.com","gmail":"https://mail.google.com","instagram":"https://www.instagram.com","github":"https://github.com","chatgpt":"https://chatgpt.com","claude":"https://claude.ai","fast.com":"https://fast.com"]
+            if let url = sites[name] { talkAck("Done, opening \(name). " + openWorkWindow(url)); return }
             openAppByName(name); talkAck("Done, opening \(name)."); return
         }
         // Unknown/conversational: Aria brain reply from worker
