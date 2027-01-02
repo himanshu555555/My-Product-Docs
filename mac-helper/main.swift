@@ -7527,7 +7527,7 @@ extension AppDelegate {
         guard SFSpeechRecognizer.authorizationStatus() == .authorized else {
             showCaption("Talk cannot use speech recognition yet, so please allow Glide in Settings, Privacy and Security, Speech Recognition, only if you want it.", at: nil, centre: true); return "talk-speech-denied"
         }
-        let rec = SFSpeechRecognizer(locale: Locale(identifier: "en-IN")) ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+        let rec = SFSpeechRecognizer(locale: Locale(identifier: "en-IN")) /* Indian English/Hinglish */ ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
         guard let rec = rec, rec.isAvailable else { showCaption("On-device speech recognition is not available on this Mac right now, so Talk stays off.", at: nil, centre: true); return "talk-recognizer-unavailable" }
         guard rec.supportsOnDeviceRecognition else {
             // Privacy gate: never send voice to cloud speech.
@@ -7583,7 +7583,7 @@ extension AppDelegate {
         req.requiresOnDeviceRecognition = true // privacy: local only, no cloud
         req.taskHint = .dictation
         // build71 clear STT: bias names/commands Himanshu actually says.
-        req.contextualStrings = ["Aria","Himanshu","Glide","ForgeCut","ForgeAdda","Hype X-Ray","Scrollstopper","equal split","three fourth","corner layout","start recording","stop recording","close window","scroll down","scroll up","check update","talk off","YouTube","Instagram","Gmail","GitHub","Claude","ChatGPT","Proton VPN","Turbo VPN"]
+        req.contextualStrings = ["Aria","Himanshu","Glide","ForgeCut","ForgeAdda","Hype X-Ray","Scrollstopper","equal split","three fourth","corner layout","start recording","stop recording","close window","scroll down","scroll up","check update","talk off","YouTube","Instagram","Gmail","GitHub","Claude","ChatGPT","Proton VPN","Turbo VPN","kya hai","karo","abhi","theek hai","batao","chalo","Hinglish","Indian English"]
         if #available(macOS 13.0, *) { req.addsPunctuation = true }
         talkRequest = req; talkPartial = ""
         talkPreRollLock.lock(); let preRoll = Array(talkPreRoll.suffix(24)); talkPreRollLock.unlock()
