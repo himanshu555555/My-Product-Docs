@@ -1,4 +1,4 @@
-// Glide v3.2.0 build70 always-on voice captions no call (2 Jan 13:38 IST Himanshu: Glide takes command + talks via captions faster, word-by-word really fast. AUTO mic/Talk entire Glide usage (2 Jan 14:03 IST Himanshu: mic on entire usage, no manual toggle, auto-enable after one-time permission, visible indicator, auto call/no-call handoff; explicit talk-off/END/STOP respected for session, camera+recording still never auto-start); on-device SFSpeechRecognizer requiresOnDeviceRecognition, refuses cloud; AVAudioEngine tap, interim partials caption word-by-word <=50ms throttle changed-only, 900ms silence endpoint executes deterministic local parser + ack caption, unknown -> Aria inbox; privacy: no audio stored/uploaded, transcript only in caption/glideState last command, END/STOP/talk-off stops engine), on v3.1.1 build69 pointer always-on (build68 live delta=-1: 60Hz tracker only started on action; now starts at launch + glideState seeds exact cursor), on v3.1.0 build68 click/focus/pointer/user-control (2 Jan live: clicklabel Connected missed, typing hit address bar, click opened New tab, layout equal then shrink corner. Roots: label search frontmost-app only + stale coords after window move + no focus-then-re-resolve; autoCall watcher shrank talking window fighting equal layout; pointer ring interpolated/10Hz lagged real cursor; layout/resize not gated by Himanshu input. Fix: label search ordered apps, focus owning window first then re-resolve+verify hit element, abort on tab-strip/address-bar mismatch quick-check fallback closes ONLY aria-opened tracked, layout single-owner enforcement, pointer ring = real cursor 60Hz exact with delta in glideState, user-yield gate on layout/resize/input with smooth resume after idle), on v3.0.9 build67 work-candidate + tab-scan fix (2 Jan live build66: split visually correct ForgeCut left/Aria right but verified=false, work candidate was a blank full-screen AX window title='' 1000x1000, and chromeTabs returned zero because BFS starved in web content. Fix: work fallback requires titled standard non-minimized window, tab scan prunes below tab strip and skips AXWebArea), on v3.0.8 build66 talking-window recovery (2 Jan 2027: layout no-talking-window, Chrome New tab only in inventory; root: candidate matched window TITLE only = active tab, so Aria as background tab / minimized / hidden / other-Space was invisible, chromeTabs required absolute tab y<160 so windows below screen top yielded zero tabs, and blank-window prune could close a New-tab-active window holding the Aria tab. Fix generic: scan every Chrome window's tabs, retain last talking AX element Hammerspoon-style, reveal = unhide+unminimize+exit-fullscreen+raise+AXPress exact tab, work/prune exclude talking-tab windows and prune only single-tab blanks, layout from NSScreen.visibleFrame converted Cocoa->Quartz, AXEnhancedUserInterface off during frame writes Rectangle-style, talking diagnostic in every frame; cleanup scope per Himanshu 2 Jan: quick-action-check fallback may close ONLY tabs/windows Aria herself accidentally opened and tracked, NEVER his pre-existing tabs/windows), on v3.0.7 build65 fullscreen-exit-first layout (2 Jan 01:52 IST: fullscreen Chrome blocked split/talking window; exit fullscreen verified before prune/separatab/tiling), on v3.0.6 build64 TCC-stable signing + revive helper + closeTopmost, on v3.0.5 build63 restart+capture fix (detached relaunch helper, AX title overlap match), on v3.0.4 build62 layout fix (AX titles in inventory, separatab-first native applyLayout equal/threefourth/corner verified frames), on v3.0.3 build61 self-heal proof patch, on v3.0.2 build60 live-caption fix (2 Jan 00:10 IST: captions missing/clipped on Mac; caption marks were dropped while paused, a worker seq reset could mute captions until seq caught up, label measure clipped last word, caption window could fall behind; fix generic: captions always render, seq-reset recovery, measure safety margin, heartbeat re-front, caption state in glide frame), on v3.0.1 build59 doubleClick+soundRestore+checkUpdate+version-report, on v3.0.0 build58 gestures+self-update+layoutMode, on v2.9.9 build57 -- GENERIC INPUT batch (1 Jan 2027 21:27-21:52 IST live: brightness slider/media keys failed every generic route, Aria falsely claimed full; fix generic hold/drag/click + AX slider set-value fallback, NX_SYSDEFINED media-key delivery, sidebar discoverable kept, on-demand high-res ROI frame, visible mic meter in one box, shortcut-first skill, paste-atomic typing with silent re-focus retry and NO stopped-typing caption in normal operation; never claim a setting changed without fresh-frame proof). On v2.9.8 build56 -- SIDEBAR ALWAYS DISCOVERABLE (1 Jan 2027 20:53 IST live: tiny 56x36 pill invisible / hover did not expand. Fix: collapsed pill 148x44 solid GLIDE label + orb + END, larger proximity hover zone via global mouse monitor, click pill expands, Control+Option+G and Control+Space toggle expand never hide, auto-collapse only after 4s idle away, periodic never-invisible re-front, starts expanded then collapses after idle). On v2.9.7 build55 -- RECORDING DECOUPLED 60FPS NATIVE (1 Jan 2027 20:35 IST: assessed Glide-2027-01-01-201800.mp4 was 1280x720, 610 frames/153.5s = ~4fps, 568kbps; recording was fed from sendFrame/CG-fallback 0.25s timer, so audience saw lag. Fix: dedicated GlideRecordCapture ScreenCaptureKit stream, own aria.record-capture queue, minimumFrameInterval 1/60 native YouTube-showcase rate (30 only on CG fallback if hardware/SCK cannot), 1280px cap, direct CVPixelBuffer append to AVAssetWriter on aria.record, 60Hz duplicate-frame timer for static screens, own 30fps CG fallback timer; sendFrame/upload path never feeds recording). On v2.9.6 build54 FINAL -- TINY SIDEBAR PILL + COLOURED BUTTONS + ALWAYS-ON CAPTIONS/CURSOR (1 Jan 2027 20:22 IST: dock/bar too big, minimise like Wispr small sidebar, hover expands then auto-collapses; button font colours ON green OFF white recording red; captions instantaneous dynamic always present while Aria acts/speaks, complete English sentences, separate caption area not hidden behind buttons; cursor pointer always visible during actions; camera default YouTube size 320x180 bottom-right on load). On v2.9.5 build53 -- ONE UNIFIED BOX + BAR-DODGE HOLD + RESIZABLE CAMERA batch (20:18 IST: ONE box only, camera+mic+recording unified in the camera box, red glow border + red recording dot when recording, no separate mic/meter/REC boxes; voice-activated via Aria remote start screen recording / pull up camera / pull up mic, Aria clicks Allow permission buttons herself and does not wait for Himanshu, off-by-default privacy kept) (1 Jan 2027 20:14-20:17 IST live defects: the central Glide bar dodged down then returned before Aria clicked the Finder cross, because bar/cursor position was not tracked; camera PiP was fixed-size and could not be made bigger for a YouTube demo; installer zip lost execute bits). Fix: glide state (bar position/frame, dodged, dodge-hold remaining, cursor 0-1000, cam PiP preset/frame) in EVERY frame and ack, dodge holds until the synthetic click is verified (15s cap, never stuck), bar never returns while cursor is in the top zone, camera PiP drag-corner resizable with S/M/L/Full demo presets remembered across launches, packaging QA asserts execute bits inside the zip. Camera/microphone privacy defaults unchanged: OFF by default, never auto-start. On v2.9.4 build52 -- CAMERA + MICROPHONE batch (1 Jan 2027 20:02 IST: Himanshu wants camera ability and voice recording, mic+camera access in Glide). Privacy-first: camera and microphone OFF by default, never auto-start (not on launch, not on grant, not for snapshot), explicit CAM/MIC bar+menu toggles or remote camOn/micOn only, macOS permission asked once per explicit toggle with layman caption + Settings deep link on denial, visible CAM/MIC indicators in bar/menu/status/PiP/meter whenever on, draggable hideable camera PiP preview, mic level meter, screen recording composites camera PiP and adds mic AAC track when mic was on at record start, separate voice-note m4a in Movies/Glide Recordings with transcript sidecar hook (on-device Speech only if already authorised, never prompts), camera snapshot JPEG only while CAM is on. On v2.9.3 build51 -- LATENCY batch (1 Jan 2027 19:58 IST: frame rate 2-3fps, latency high, actions not live while Himanshu talks; overlapping Hype X-Ray over other YouTube caused wrong-window closes). Root cause measured in code: SCK 960px/30fps was gated by single-flight HTTP POST of base64 JSON per frame (upload RTT = frame interval), plus full-frame re-encode every tick and focused-window close guesses. Fix: frames+acks over the persistent WebSocket (HTTP fallback), adaptive 800/640/512px + quality by measured upload RTT, changed-region diff with unchanged-frame skip + ROI metadata, capture/encode/upload timing + frame age in every frame/ack/latest, CGWindowList z-order window inventory (id/app/title/frame/focused) in every frame and ack, closeWindow only by named AX identity (targetWindowTitle/targetWindowApp/targetWindowId) verified by that exact window id gone, never focused guess, macro chains stay local with trimmed waits. On v2.9.2 build50 (by Aria) -- ONE batched build for the 1 Jan 2027 evening learnings (19:49 IST: the Glide top bar interferes with window top controls and Aria accidentally clicks Glide END, so the bar and REC pill auto-dodge away before top-of-window work and synthetic clicks can never land on Glide itself; multiple windows must not open, reuse the single work window and single talking window; split screen Aria right 25 percent and work left 75 percent; close the Finder window reliably by shortcut and verify it is gone; call-visible-first, the entire Muse tab is a small right sidebar showing the call card and work happens in a separate left window that never covers it; batch learnings into one build, not a build per iteration). On v2.9.1 build49 -- controlled screen recording (1 Jan 2027 12:58 IST: screen recording should be in a controlled manner like a button, not every session needs recordings; recording is OFF by default on launch and never auto-starts, it starts only from the floating REC pill button, the menu-bar Start Recording item, Control+Option+R, or remote recordStart, and the session-start caption says recording is off and how to start it). On v2.9.0 build48 -- native screen recording (1 Jan 2027 12:20 IST: Screen Recording built in; controlled recording from the existing capture path into H.264 MP4 in Movies/Glide Recordings, Pause pauses recording, END/STOP/quit finalise first, always-visible REC indicator that never covers the talking window, finished sessions queue for chunked Cloudflare R2 upload through the worker with size and SHA-256 verification, local file kept, worker deploy and R2 bucket need Himanshu approval so until then recordings save locally and stay queued). On v2.8.3 build47 (by Aria) -- talking-window auto-adjust side window (31 Dec 18:43-18:58 IST: make this a side window, move the talking window to the side where work is not happening, the screen was interfering with the working and not auto adjusting in the layout; before work actions the talking window auto-adjusts to a small side window on the non-work side whenever it overlaps the work area or sits on the work side, and it is never closed, navigated or covered). On v2.8.2 build46 -- talking-window strict no (31 Dec 18:37-18:38 IST: opening work crashed into the talking window and closed or replaced it, a strict no; a talking window is protected at any size, work never reuses, navigates, covers or closes it, new work opens in a genuinely new separate window with Cmd+N first, verify both windows visible after every open). On v2.8.1 build45 -- compile fix (31 Dec 18:32 IST install failed on his Mac with an invalid escape sequence in the shortcut-token allowed set, a plain bracket needs no escape in a Swift string, QA now scans every string literal for invalid escape sequences so this class can never ship again). On v2.8 build44 -- complete English captions (31 Dec 18:28 IST: captions were not complete, keep captions in English as complete proper sentences with full wording, wrap long sentences fully on multiple lines with no truncation or ellipsis, caption window sizes to fit the whole sentence and stays until the next sentence). On v2.7 build43 (by Aria) -- call volume + Mac shortcuts (31 Dec 18:22-18:26 IST: on a call media volume optimal/low so Aria hears commands and her voice stays above video, mute only named video, volume shortcuts first-class M mute K play-pause Up/Down volume; Mac shortcut toggle skill app Cmd+Tab window Cmd+backtick tab Ctrl+Tab close Cmd+W Cmd+Shift+W Cmd+Q hide Cmd+H minimize Cmd+M Spotlight Cmd+Space Mission Control Ctrl+Up spaces Ctrl+Left/Right, shortcut first click last, talking window protected never closed by close-all). On v2.6 build42 instant window/tab switch (31 Dec 18:17 IST: shifting/opening windows/tabs too slow): AX raise by title frontmost/Chrome/Muse first + exact-match early exit + AX timeout, no menu hunting; shortcut-first close Cmd+Shift+W window / Cmd+W tab / Cmd+Q app; Cmd+` next window, Ctrl+Tab next tab; key encoding fixed so cmd+backtick never leaks literal {CMD+BACKTICK} into chat fields (unknown shortcut-like tokens dropped, never typed). On v2.5 universal learnings (31 Dec kitchen test, ANY app): shortcuts first clicks last; allow/don't save/close act instantly on exact dialog button centre; missed labelled click re-locates, never repeats guessed coords; reuse window/tab via Window-menu AX raise + context, never duplicate; talking window wherever open (Muse app or Chrome) found exactly, visible separate auto-corner, never assume app; best existing asset/template online before crude build; view words = human perspective; moderate adjustments, verify visibly. On v2.4.1 compile fix + fastest. Native Mac helper (₹0, no dependencies)
+// Glide v3.2.1 build71 no-call Talk brain reply + segregated captions (2 Jan 14:25 IST Himanshu: off call listens unclear, no caption response like chat; on call hide his subtitles entirely, only Aria captions; off call his transcript small separate, Aria reply distinct word-by-word fast. Root: call detection matched any aria/chat window title so talkCallActive was always true and executeTalkCommand returned with no ack/inbox; inbox had no consumer. Fix: strict call markers, on-call suppress You transcript, off-call small user pill + Aria word reveal, contextualStrings + audio pre-roll replay so first words not dropped, worker synchronous brain reply + inbox stored), on v3.2.0 build70 always-on voice captions no call (2 Jan 13:38 IST Himanshu: Glide takes command + talks via captions faster, word-by-word really fast. AUTO mic/Talk entire Glide usage (2 Jan 14:03 IST Himanshu: mic on entire usage, no manual toggle, auto-enable after one-time permission, visible indicator, auto call/no-call handoff; explicit talk-off/END/STOP respected for session, camera+recording still never auto-start); on-device SFSpeechRecognizer requiresOnDeviceRecognition, refuses cloud; AVAudioEngine tap, interim partials caption word-by-word <=50ms throttle changed-only, 900ms silence endpoint executes deterministic local parser + ack caption, unknown -> Aria inbox; privacy: no audio stored/uploaded, transcript only in caption/glideState last command, END/STOP/talk-off stops engine), on v3.1.1 build69 pointer always-on (build68 live delta=-1: 60Hz tracker only started on action; now starts at launch + glideState seeds exact cursor), on v3.1.0 build68 click/focus/pointer/user-control (2 Jan live: clicklabel Connected missed, typing hit address bar, click opened New tab, layout equal then shrink corner. Roots: label search frontmost-app only + stale coords after window move + no focus-then-re-resolve; autoCall watcher shrank talking window fighting equal layout; pointer ring interpolated/10Hz lagged real cursor; layout/resize not gated by Himanshu input. Fix: label search ordered apps, focus owning window first then re-resolve+verify hit element, abort on tab-strip/address-bar mismatch quick-check fallback closes ONLY aria-opened tracked, layout single-owner enforcement, pointer ring = real cursor 60Hz exact with delta in glideState, user-yield gate on layout/resize/input with smooth resume after idle), on v3.0.9 build67 work-candidate + tab-scan fix (2 Jan live build66: split visually correct ForgeCut left/Aria right but verified=false, work candidate was a blank full-screen AX window title='' 1000x1000, and chromeTabs returned zero because BFS starved in web content. Fix: work fallback requires titled standard non-minimized window, tab scan prunes below tab strip and skips AXWebArea), on v3.0.8 build66 talking-window recovery (2 Jan 2027: layout no-talking-window, Chrome New tab only in inventory; root: candidate matched window TITLE only = active tab, so Aria as background tab / minimized / hidden / other-Space was invisible, chromeTabs required absolute tab y<160 so windows below screen top yielded zero tabs, and blank-window prune could close a New-tab-active window holding the Aria tab. Fix generic: scan every Chrome window's tabs, retain last talking AX element Hammerspoon-style, reveal = unhide+unminimize+exit-fullscreen+raise+AXPress exact tab, work/prune exclude talking-tab windows and prune only single-tab blanks, layout from NSScreen.visibleFrame converted Cocoa->Quartz, AXEnhancedUserInterface off during frame writes Rectangle-style, talking diagnostic in every frame; cleanup scope per Himanshu 2 Jan: quick-action-check fallback may close ONLY tabs/windows Aria herself accidentally opened and tracked, NEVER his pre-existing tabs/windows), on v3.0.7 build65 fullscreen-exit-first layout (2 Jan 01:52 IST: fullscreen Chrome blocked split/talking window; exit fullscreen verified before prune/separatab/tiling), on v3.0.6 build64 TCC-stable signing + revive helper + closeTopmost, on v3.0.5 build63 restart+capture fix (detached relaunch helper, AX title overlap match), on v3.0.4 build62 layout fix (AX titles in inventory, separatab-first native applyLayout equal/threefourth/corner verified frames), on v3.0.3 build61 self-heal proof patch, on v3.0.2 build60 live-caption fix (2 Jan 00:10 IST: captions missing/clipped on Mac; caption marks were dropped while paused, a worker seq reset could mute captions until seq caught up, label measure clipped last word, caption window could fall behind; fix generic: captions always render, seq-reset recovery, measure safety margin, heartbeat re-front, caption state in glide frame), on v3.0.1 build59 doubleClick+soundRestore+checkUpdate+version-report, on v3.0.0 build58 gestures+self-update+layoutMode, on v2.9.9 build57 -- GENERIC INPUT batch (1 Jan 2027 21:27-21:52 IST live: brightness slider/media keys failed every generic route, Aria falsely claimed full; fix generic hold/drag/click + AX slider set-value fallback, NX_SYSDEFINED media-key delivery, sidebar discoverable kept, on-demand high-res ROI frame, visible mic meter in one box, shortcut-first skill, paste-atomic typing with silent re-focus retry and NO stopped-typing caption in normal operation; never claim a setting changed without fresh-frame proof). On v2.9.8 build56 -- SIDEBAR ALWAYS DISCOVERABLE (1 Jan 2027 20:53 IST live: tiny 56x36 pill invisible / hover did not expand. Fix: collapsed pill 148x44 solid GLIDE label + orb + END, larger proximity hover zone via global mouse monitor, click pill expands, Control+Option+G and Control+Space toggle expand never hide, auto-collapse only after 4s idle away, periodic never-invisible re-front, starts expanded then collapses after idle). On v2.9.7 build55 -- RECORDING DECOUPLED 60FPS NATIVE (1 Jan 2027 20:35 IST: assessed Glide-2027-01-01-201800.mp4 was 1280x720, 610 frames/153.5s = ~4fps, 568kbps; recording was fed from sendFrame/CG-fallback 0.25s timer, so audience saw lag. Fix: dedicated GlideRecordCapture ScreenCaptureKit stream, own aria.record-capture queue, minimumFrameInterval 1/60 native YouTube-showcase rate (30 only on CG fallback if hardware/SCK cannot), 1280px cap, direct CVPixelBuffer append to AVAssetWriter on aria.record, 60Hz duplicate-frame timer for static screens, own 30fps CG fallback timer; sendFrame/upload path never feeds recording). On v2.9.6 build54 FINAL -- TINY SIDEBAR PILL + COLOURED BUTTONS + ALWAYS-ON CAPTIONS/CURSOR (1 Jan 2027 20:22 IST: dock/bar too big, minimise like Wispr small sidebar, hover expands then auto-collapses; button font colours ON green OFF white recording red; captions instantaneous dynamic always present while Aria acts/speaks, complete English sentences, separate caption area not hidden behind buttons; cursor pointer always visible during actions; camera default YouTube size 320x180 bottom-right on load). On v2.9.5 build53 -- ONE UNIFIED BOX + BAR-DODGE HOLD + RESIZABLE CAMERA batch (20:18 IST: ONE box only, camera+mic+recording unified in the camera box, red glow border + red recording dot when recording, no separate mic/meter/REC boxes; voice-activated via Aria remote start screen recording / pull up camera / pull up mic, Aria clicks Allow permission buttons herself and does not wait for Himanshu, off-by-default privacy kept) (1 Jan 2027 20:14-20:17 IST live defects: the central Glide bar dodged down then returned before Aria clicked the Finder cross, because bar/cursor position was not tracked; camera PiP was fixed-size and could not be made bigger for a YouTube demo; installer zip lost execute bits). Fix: glide state (bar position/frame, dodged, dodge-hold remaining, cursor 0-1000, cam PiP preset/frame) in EVERY frame and ack, dodge holds until the synthetic click is verified (15s cap, never stuck), bar never returns while cursor is in the top zone, camera PiP drag-corner resizable with S/M/L/Full demo presets remembered across launches, packaging QA asserts execute bits inside the zip. Camera/microphone privacy defaults unchanged: OFF by default, never auto-start. On v2.9.4 build52 -- CAMERA + MICROPHONE batch (1 Jan 2027 20:02 IST: Himanshu wants camera ability and voice recording, mic+camera access in Glide). Privacy-first: camera and microphone OFF by default, never auto-start (not on launch, not on grant, not for snapshot), explicit CAM/MIC bar+menu toggles or remote camOn/micOn only, macOS permission asked once per explicit toggle with layman caption + Settings deep link on denial, visible CAM/MIC indicators in bar/menu/status/PiP/meter whenever on, draggable hideable camera PiP preview, mic level meter, screen recording composites camera PiP and adds mic AAC track when mic was on at record start, separate voice-note m4a in Movies/Glide Recordings with transcript sidecar hook (on-device Speech only if already authorised, never prompts), camera snapshot JPEG only while CAM is on. On v2.9.3 build51 -- LATENCY batch (1 Jan 2027 19:58 IST: frame rate 2-3fps, latency high, actions not live while Himanshu talks; overlapping Hype X-Ray over other YouTube caused wrong-window closes). Root cause measured in code: SCK 960px/30fps was gated by single-flight HTTP POST of base64 JSON per frame (upload RTT = frame interval), plus full-frame re-encode every tick and focused-window close guesses. Fix: frames+acks over the persistent WebSocket (HTTP fallback), adaptive 800/640/512px + quality by measured upload RTT, changed-region diff with unchanged-frame skip + ROI metadata, capture/encode/upload timing + frame age in every frame/ack/latest, CGWindowList z-order window inventory (id/app/title/frame/focused) in every frame and ack, closeWindow only by named AX identity (targetWindowTitle/targetWindowApp/targetWindowId) verified by that exact window id gone, never focused guess, macro chains stay local with trimmed waits. On v2.9.2 build50 (by Aria) -- ONE batched build for the 1 Jan 2027 evening learnings (19:49 IST: the Glide top bar interferes with window top controls and Aria accidentally clicks Glide END, so the bar and REC pill auto-dodge away before top-of-window work and synthetic clicks can never land on Glide itself; multiple windows must not open, reuse the single work window and single talking window; split screen Aria right 25 percent and work left 75 percent; close the Finder window reliably by shortcut and verify it is gone; call-visible-first, the entire Muse tab is a small right sidebar showing the call card and work happens in a separate left window that never covers it; batch learnings into one build, not a build per iteration). On v2.9.1 build49 -- controlled screen recording (1 Jan 2027 12:58 IST: screen recording should be in a controlled manner like a button, not every session needs recordings; recording is OFF by default on launch and never auto-starts, it starts only from the floating REC pill button, the menu-bar Start Recording item, Control+Option+R, or remote recordStart, and the session-start caption says recording is off and how to start it). On v2.9.0 build48 -- native screen recording (1 Jan 2027 12:20 IST: Screen Recording built in; controlled recording from the existing capture path into H.264 MP4 in Movies/Glide Recordings, Pause pauses recording, END/STOP/quit finalise first, always-visible REC indicator that never covers the talking window, finished sessions queue for chunked Cloudflare R2 upload through the worker with size and SHA-256 verification, local file kept, worker deploy and R2 bucket need Himanshu approval so until then recordings save locally and stay queued). On v2.8.3 build47 (by Aria) -- talking-window auto-adjust side window (31 Dec 18:43-18:58 IST: make this a side window, move the talking window to the side where work is not happening, the screen was interfering with the working and not auto adjusting in the layout; before work actions the talking window auto-adjusts to a small side window on the non-work side whenever it overlaps the work area or sits on the work side, and it is never closed, navigated or covered). On v2.8.2 build46 -- talking-window strict no (31 Dec 18:37-18:38 IST: opening work crashed into the talking window and closed or replaced it, a strict no; a talking window is protected at any size, work never reuses, navigates, covers or closes it, new work opens in a genuinely new separate window with Cmd+N first, verify both windows visible after every open). On v2.8.1 build45 -- compile fix (31 Dec 18:32 IST install failed on his Mac with an invalid escape sequence in the shortcut-token allowed set, a plain bracket needs no escape in a Swift string, QA now scans every string literal for invalid escape sequences so this class can never ship again). On v2.8 build44 -- complete English captions (31 Dec 18:28 IST: captions were not complete, keep captions in English as complete proper sentences with full wording, wrap long sentences fully on multiple lines with no truncation or ellipsis, caption window sizes to fit the whole sentence and stays until the next sentence). On v2.7 build43 (by Aria) -- call volume + Mac shortcuts (31 Dec 18:22-18:26 IST: on a call media volume optimal/low so Aria hears commands and her voice stays above video, mute only named video, volume shortcuts first-class M mute K play-pause Up/Down volume; Mac shortcut toggle skill app Cmd+Tab window Cmd+backtick tab Ctrl+Tab close Cmd+W Cmd+Shift+W Cmd+Q hide Cmd+H minimize Cmd+M Spotlight Cmd+Space Mission Control Ctrl+Up spaces Ctrl+Left/Right, shortcut first click last, talking window protected never closed by close-all). On v2.6 build42 instant window/tab switch (31 Dec 18:17 IST: shifting/opening windows/tabs too slow): AX raise by title frontmost/Chrome/Muse first + exact-match early exit + AX timeout, no menu hunting; shortcut-first close Cmd+Shift+W window / Cmd+W tab / Cmd+Q app; Cmd+` next window, Ctrl+Tab next tab; key encoding fixed so cmd+backtick never leaks literal {CMD+BACKTICK} into chat fields (unknown shortcut-like tokens dropped, never typed). On v2.5 universal learnings (31 Dec kitchen test, ANY app): shortcuts first clicks last; allow/don't save/close act instantly on exact dialog button centre; missed labelled click re-locates, never repeats guessed coords; reuse window/tab via Window-menu AX raise + context, never duplicate; talking window wherever open (Muse app or Chrome) found exactly, visible separate auto-corner, never assume app; best existing asset/template online before crude build; view words = human perspective; moderate adjustments, verify visibly. On v2.4.1 compile fix + fastest. Native Mac helper (₹0, no dependencies)
 // Brand: emerald glass orb + gold ring, dark frosted glass, SF Pro.
 // Aria identity kept; product name Glide (formerly Glide).
 // Skydive path (v9): this app captures the screen ITSELF — no browser tab.
@@ -544,7 +544,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // live. Call present = captions only, commands hand off to call
     // (playback speech never a command); call end = commands resume.
     var talkAuto=true; var talkUserStopped=false; var talkCallActive=false; var talkAutoPrompted=false
-    var talkOn=false; var talkEngine: AVAudioEngine?; var talkRecognizer: SFSpeechRecognizer?; var talkRequest: SFSpeechAudioBufferRecognitionRequest?; var talkTask: SFSpeechRecognitionTask?; var talkPartial=""; var talkLastCaptionAt=Date.distantPast; var talkSilenceTimer: Timer?; var talkStartedAt=Date.distantPast; var talkLastCommand=""; var talkLastAck=""; var talkCaptionMs = -1; var talkGeneration=0
+    var talkOn=false; var talkUserWindow: NSWindow?; var talkUserLabel: NSTextField?; var talkReplyTimer: Timer?; var talkReplyGen=0; var talkPreRoll: [AVAudioPCMBuffer]=[]; var talkPreRollLock=NSLock(); var talkEngine: AVAudioEngine?; var talkRecognizer: SFSpeechRecognizer?; var talkRequest: SFSpeechAudioBufferRecognitionRequest?; var talkTask: SFSpeechRecognitionTask?; var talkPartial=""; var talkLastCaptionAt=Date.distantPast; var talkSilenceTimer: Timer?; var talkStartedAt=Date.distantPast; var talkLastCommand=""; var talkLastAck=""; var talkCaptionMs = -1; var talkGeneration=0
     var recordAudioInput: AVAssetWriterInput?
     var voiceRecording = false; var voiceWriter: AVAssetWriter?
     var voiceInput: AVAssetWriterInput?; var voiceURL: URL?
@@ -1827,7 +1827,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "dodgePendingClick": barDodgePendingClick,
             "cursor": ["x": Int(cursor.x / max(1, sf.width) * 1000),
                        "y": Int(cursor.y / max(1, sf.height) * 1000)],
-            "build": Self.glideBuild, "version": "3.2.0", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(160)), "talkLastCommand": String(talkLastCommand.suffix(160)), "talkLastAck": String(talkLastAck.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped,
+            "build": Self.glideBuild, "version": "3.2.1", "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording, "talkOn": talkOn, "talkPartial": String(talkPartial.suffix(160)), "talkLastCommand": String(talkLastCommand.suffix(160)), "talkLastAck": String(talkLastAck.suffix(160)), "talkCaptionMs": talkCaptionMs, "talkAuto": talkAuto, "talkCallActive": talkCallActive, "talkUserStopped": talkUserStopped, "talkUserCaptionVisible": talkUserWindow?.isVisible == true,
             "camPipPreset": camPipPreset, "camPipHidden": camPipHidden,
             "captionVisible": captionWindow?.isVisible == true, "captionChars": lastCaptionText.count,
             "layoutMode": layoutMode, "layoutCorner": layoutCorner,
@@ -2161,6 +2161,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
     }
 
+    // build71: dynamic word-by-word Aria captions, lime/white text;
+    // ONLY pronoun you + referring words get black highlight.
+    func blackHighlightReferringWords(_ text: String, font: NSFont) -> NSAttributedString {
+        let para = NSMutableParagraphStyle(); para.alignment = .center; para.lineBreakMode = .byWordWrapping
+        let lime = NSColor(red: 0.78, green: 0.95, blue: 0.21, alpha: 1)
+        let out = NSMutableAttributedString(string: text, attributes: [.font: font, .foregroundColor: lime, .paragraphStyle: para])
+        let pattern = "\\b(you|your|yours|yourself|Himanshu)\\b"
+        if let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+            for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                out.addAttributes([.backgroundColor: NSColor.black, .foregroundColor: NSColor.white], range: m.range)
+            }
+        }
+        return out
+    }
     // MARK: - Frosted-glass caption pill (real blur, dismissible, glides)
     func showCaption(_ rawText: String?, at pt: Point?, centre: Bool) {
         // v1.6: pill hugs the words. Collapse stray whitespace (the old
@@ -2223,12 +2237,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             // v1.14 Skydive-style: transparent glass, text floats over
             // the app -- no solid pill blocking the screen.
             fx.material = .hudWindow; fx.blendingMode = .behindWindow; fx.state = .active
-            fx.alphaValue = 0.45
+            fx.alphaValue = 0.45 // build71 transparent; only you/referring words black-highlighted, not entire caption
             fx.wantsLayer = true; fx.layer?.cornerRadius = min(33, frame.height / 2); fx.layer?.masksToBounds = true
-            fx.layer?.borderWidth = 0.8; fx.layer?.borderColor = AriaBrand.gold.withAlphaComponent(0.35).cgColor
+            fx.layer?.borderWidth = 1.2; fx.layer?.borderColor = NSColor(red: 0.78, green: 0.95, blue: 0.21, alpha: 0.9).cgColor // signal lime
             fx.autoresizingMask = [.width, .height]
             let label = NSTextField(labelWithString: text)
-            label.font = font; label.textColor = AriaBrand.gold
+            label.font = font; label.textColor = NSColor(red: 0.78, green: 0.95, blue: 0.21, alpha: 1) // Aria white/lime highlight, distinct from his muted transcript
             label.alignment = .center; label.lineBreakMode = .byWordWrapping
             label.maximumNumberOfLines = 0
             label.cell?.usesSingleLineMode = false
@@ -2244,7 +2258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             win.hasShadow = false
             captionWindow = win
         }
-        captionLabel?.stringValue = text
+        captionLabel?.attributedStringValue = blackHighlightReferringWords(text, font: font)
         captionLabel?.maximumNumberOfLines = 0
         captionLabel?.cell?.usesSingleLineMode = false
         captionLabel?.lineBreakMode = .byWordWrapping
@@ -2409,7 +2423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         screenRecordingGranted = CGPreflightScreenCaptureAccess()
         let ago = Int(Date().timeIntervalSince(lastFrameOKAt))
         menu.removeAllItems()
-        menu.addItem(NSMenuItem(title: "About Glide v3.2.0 (build 70)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
+        menu.addItem(NSMenuItem(title: "About Glide v3.2.1 (build 71)", action: nil, keyEquivalent: "")) // build61 version in About only, not on screen
         menu.addItem(NSMenuItem(title: "Screen capture: \(ago < 5 ? "LIVE (the latest frame arrived \(ago) seconds ago)" : "OFF, so please turn Screen Recording on.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Screen Recording: \(screenRecordingGranted ? "ON" : "OFF, so please turn Glide on in Settings, Privacy and Security, Screen Recording, and then reopen the app.")", action: nil, keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "\(permissionPageName()): \(accessibilityTrusted ? "ON" : "OFF, so please allow Glide in Settings.")", action: nil, keyEquivalent: ""))
@@ -3689,7 +3703,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             req.setValue("application/json", forHTTPHeaderField: "content-type")
             req.setValue(self.config.userToken, forHTTPHeaderField: "x-user-token")
             req.httpBody = payload
-            req.timeoutInterval = 3
+            req.timeoutInterval = 12
             URLSession.shared.dataTask(with: req) { _, resp, _ in
                 finish((resp as? HTTPURLResponse)?.statusCode == 200)
             }.resume()
@@ -6523,7 +6537,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     var lastLayoutDetail = ""
     var lastTalkFrame: CGRect?
     var lastWorkFrame: CGRect?
-    static let glideBuild = 70
+    static let glideBuild = 71
     func pinTalkingWindowVisible(reason: String) {
         if typingActive {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
@@ -6927,7 +6941,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             "frameAgeMs": lastCapturedAtMs > 0 ? Int(Date().timeIntervalSince1970 * 1000) - lastCapturedAtMs : -1,
             "encodeMs": Int(lastEncodeMs), "uploadRttMs": Int(lastUploadRttMs),
             "frameBytes": lastFrameBytes, "camOn": camOn, "micOn": micOn, "voiceRecording": voiceRecording,
-            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.0",
+            "glide": glideState(), "build": Self.glideBuild, "version": "3.2.1",
         ]
         guard let payload = try? JSONSerialization.data(withJSONObject: body) else {
             audit("sendAck json failed, ack dropped"); return
@@ -7538,14 +7552,19 @@ extension AppDelegate {
     func talkCallHandoffTick() {
         // Auto handoff call/no-call, checked on the 1.5s watcher timer.
         guard accessibilityTrusted, chromeApp() != nil else { return }
+        // build71 STRICT call markers only: the Aria chat window is
+        // always open, so matching aria/chat made talkCallActive
+        // permanently true and off-call Talk never replied.
         let callPresent = chromeAXWindows().contains { win in
-            ["aria", "muse", "chat"].contains(where: { win.title.lowercased().contains($0) })
+            let t = win.title.lowercased()
+            return win.title.contains("🔊") || t.contains("microphone recording")
         }
         if callPresent != talkCallActive {
             talkCallActive = callPresent
             audit("talk call-handoff callActive=\(callPresent)")
             if callPresent {
-                showCaption("Call detected, so Talk captions stay on and commands hand off to the call automatically.", at: nil, centre: true)
+                hideUserTranscript() // on call: his subtitles hidden entirely, only Aria captions
+                showCaption("Call detected, so your subtitles are hidden and only my captions will show.", at: nil, centre: true)
             } else {
                 showCaption("Call ended, so Talk commands are back on automatically and you can just speak.", at: nil, centre: true)
                 autoEnableTalk(source: "call-ended")
@@ -7563,13 +7582,26 @@ extension AppDelegate {
         req.shouldReportPartialResults = true
         req.requiresOnDeviceRecognition = true // privacy: local only, no cloud
         req.taskHint = .dictation
+        // build71 clear STT: bias names/commands Himanshu actually says.
+        req.contextualStrings = ["Aria","Himanshu","Glide","ForgeCut","ForgeAdda","Hype X-Ray","Scrollstopper","equal split","three fourth","corner layout","start recording","stop recording","close window","scroll down","scroll up","check update","talk off","YouTube","Instagram","Gmail","GitHub","Claude","ChatGPT","Proton VPN","Turbo VPN"]
+        if #available(macOS 13.0, *) { req.addsPunctuation = true }
         talkRequest = req; talkPartial = ""
+        talkPreRollLock.lock(); let preRoll = Array(talkPreRoll.suffix(24)); talkPreRollLock.unlock()
+        for b in preRoll { req.append(b) }
         if talkEngine == nil {
             let engine = AVAudioEngine(); talkEngine = engine
             let input = engine.inputNode
             let fmt = input.outputFormat(forBus: 0)
             input.installTap(onBus: 0, bufferSize: 1024, format: fmt) { [weak self] buf, _ in
-                self?.talkRequest?.append(buf) // audio never stored/uploaded
+                guard let self = self else { return }
+                // build71 pre-roll: keep last ~1s in memory only so a
+                // recognition restart never drops his first words.
+                if let copy = buf.copy() as? AVAudioPCMBuffer {
+                    self.talkPreRollLock.lock(); self.talkPreRoll.append(copy)
+                    if self.talkPreRoll.count > 48 { self.talkPreRoll.removeFirst(self.talkPreRoll.count - 48) }
+                    self.talkPreRollLock.unlock()
+                }
+                self.talkRequest?.append(buf) // audio never stored/uploaded
             }
             engine.prepare()
             do { try engine.start() } catch { audit("talk-engine-failed"); _ = setTalk(false, source: "engine-failed"); return }
@@ -7586,7 +7618,10 @@ extension AppDelegate {
                     if now.timeIntervalSince(self.talkLastCaptionAt) >= 0.05 || result.isFinal {
                         self.talkLastCaptionAt = now
                         let t0 = Date()
-                        self.showCaption("You: " + text, at: nil, centre: true)
+                        // Segregated: on call hide his subtitles
+                        // entirely; off call small separate pill.
+                        if self.talkCallActive { self.hideUserTranscript() }
+                        else { self.showUserTranscript(text) }
                         self.talkCaptionMs = Int(Date().timeIntervalSince(t0) * 1000)
                     }
                     self.armTalkSilence(gen: gen)
@@ -7605,7 +7640,7 @@ extension AppDelegate {
     func armTalkSilence(gen: Int) {
         talkSilenceTimer?.invalidate()
         // 900ms silence = utterance done: execute + ack, then listen again.
-        talkSilenceTimer = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: false) { [weak self] _ in
+        talkSilenceTimer = Timer.scheduledTimer(withTimeInterval: 1.1, repeats: false) { [weak self] _ in
             guard let self = self, self.talkOn, gen == self.talkGeneration, !self.talkPartial.isEmpty else { return }
             self.finishTalkUtterance(gen: gen)
         }
@@ -7620,15 +7655,67 @@ extension AppDelegate {
         if talkOn { DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.startTalkRecognition() } }
     }
     func talkAck(_ text: String) {
-        talkLastAck = text; showCaption(text, at: nil, centre: true); audit("talk-ack \(text.prefix(80))"); forceFreshFrame()
+        // Aria reply distinct from his small transcript: big caption,
+        // revealed word by word fast like chat typing.
+        talkLastAck = text; audit("talk-ack \(text.prefix(80))")
+        talkReplyGen += 1; let gen = talkReplyGen
+        talkReplyTimer?.invalidate()
+        let words = text.split(separator: " ").map(String.init)
+        if words.count <= 3 { showCaption("Aria: " + text, at: nil, centre: true); forceFreshFrame(); return }
+        var shown = 0
+        talkReplyTimer = Timer.scheduledTimer(withTimeInterval: 0.09, repeats: true) { [weak self] timer in
+            guard let self = self, gen == self.talkReplyGen else { timer.invalidate(); return }
+            shown += 1
+            self.showCaption("Aria: " + words.prefix(shown).joined(separator: " "), at: nil, centre: true)
+            if shown >= words.count { timer.invalidate(); self.forceFreshFrame() }
+        }
+        RunLoop.main.add(talkReplyTimer!, forMode: .common)
+        forceFreshFrame()
     }
+    func showUserTranscript(_ text: String) {
+        // Off call only: his words small + separate, above Aria caption.
+        if talkCallActive { hideUserTranscript(); return }
+        let screen = NSScreen.screens.first ?? NSScreen.main!
+        let font = NSFont.systemFont(ofSize: 15, weight: .medium)
+        let maxW = screen.frame.width * 0.62
+        let para = NSMutableParagraphStyle(); para.alignment = .center; para.lineBreakMode = .byWordWrapping
+        let r = (("You: " + text) as NSString).boundingRect(with: NSSize(width: maxW, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font, .paragraphStyle: para])
+        let w = min(maxW, ceil(r.width) + 36), h = ceil(r.height) + 20
+        let frame = NSRect(x: screen.frame.midX - w/2, y: screen.frame.minY + 196, width: w, height: h)
+        if talkUserWindow == nil {
+            let win = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            win.isOpaque = false; win.backgroundColor = .clear; win.hasShadow = false
+            win.ignoresMouseEvents = true; win.level = .screenSaver
+            win.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+            let fx = NSVisualEffectView(frame: NSRect(origin: .zero, size: frame.size))
+            fx.material = .hudWindow; fx.blendingMode = .behindWindow; fx.state = .active; fx.alphaValue = 0.35
+            fx.wantsLayer = true; fx.layer?.cornerRadius = 14; fx.layer?.masksToBounds = true
+            fx.autoresizingMask = [.width, .height]
+            let label = NSTextField(labelWithString: "")
+            label.font = font; label.textColor = NSColor(red: 0.62, green: 0.68, blue: 0.78, alpha: 0.9) // his muted blue-grey, distinct from Aria lime
+            label.alignment = .center; label.lineBreakMode = .byWordWrapping; label.maximumNumberOfLines = 0
+            label.cell?.usesSingleLineMode = false; label.cell?.wraps = true; label.cell?.truncatesLastVisibleLine = false
+            label.autoresizingMask = [.width, .height]
+            let container = NSView(frame: NSRect(origin: .zero, size: frame.size))
+            container.autoresizingMask = [.width, .height]
+            container.addSubview(fx); container.addSubview(label)
+            win.contentView = container
+            talkUserWindow = win; talkUserLabel = label
+        }
+        talkUserLabel?.stringValue = "You: " + text
+        talkUserLabel?.frame = NSRect(x: 18, y: 10, width: w - 36, height: h - 20)
+        talkUserWindow?.setFrame(frame, display: true)
+        talkUserWindow?.alphaValue = 1
+        talkUserWindow?.orderFrontRegardless()
+    }
+    func hideUserTranscript() { talkUserWindow?.orderOut(nil) }
     func executeTalkCommand(_ raw: String) {
         let t = raw.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " .!?"))
         talkLastCommand = raw; audit("talk-command chars=\(raw.count)")
         // Video-playback speech is never a command is a call rule; here
         // Talk is explicit toggle, user speaking to Glide directly.
         if t.contains("talk off") || t.contains("stop listening") || t == "stop talk" { _ = setTalk(false, source: "voice"); return }
-        if talkCallActive { audit("talk command handed off to call, captions only"); return } // playback/call speech never executes here
+        if talkCallActive { hideUserTranscript(); audit("talk on-call: his subtitles hidden, handed off to call"); return } // playback/call speech never executes here
         if t.contains("equal split") || t == "equal" { applyLayout(mode: "equal", corner: layoutCorner) { [weak self] d in self?.talkAck("Done, equal split. \(d)") }; return }
         if t.contains("three fourth") || t.contains("three-fourth") { applyLayout(mode: "threefourth", corner: layoutCorner) { [weak self] d in self?.talkAck("Done, three-fourth split. \(d)") }; return }
         if t.contains("corner") && (t.contains("layout") || t.contains("hover") || t.contains("go")) { applyLayout(mode: "corner", corner: layoutCorner) { [weak self] d in self?.talkAck("Done, corner layout. \(d)") }; return }
@@ -7652,9 +7739,10 @@ extension AppDelegate {
             if name.contains(".") && !name.contains(" ") { talkAck("Done, opening \(name). " + openWorkWindow("https://" + name)); return }
             openAppByName(name); talkAck("Done, opening \(name)."); return
         }
-        // Unknown: never guess. Send to Aria inbox, ack honestly.
+        // Unknown/conversational: Aria brain reply from worker
+        // (synchronous), inbox stored there too for chat follow-up.
+        talkAck("One moment, Himanshu, I am thinking.")
         postTalkToAriaInbox(raw)
-        talkAck("I heard you, and I have sent that to Aria to do, because it needs more than a quick command.")
     }
     func postTalkToAriaInbox(_ text: String) {
         // Reuses phone-ask inbox (agent.sh phone-commands). Text only, no audio.
@@ -7663,7 +7751,12 @@ extension AppDelegate {
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         req.setValue(config.userToken, forHTTPHeaderField: "x-user-token")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["text": text, "source": "glide-talk"])
-        URLSession.shared.dataTask(with: req).resume()
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+            var reply = "I heard you clearly, Himanshu, and I have sent that to Aria in chat to do properly."
+            if let data = data, let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let r = obj["reply"] as? String, !r.isEmpty { reply = r }
+            DispatchQueue.main.async { self?.talkAck(reply) }
+        }.resume()
     }
 
     // Capture delegates (camMicQueue)
