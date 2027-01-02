@@ -359,17 +359,15 @@ final class GlideRecordCapture: NSObject, SCStreamOutput, SCStreamDelegate {
 }
 
 // build73: system-audio-only capture for on-call Aria captions.
-// Speaker output only (excludes Glide itself), converted to
-// 16kHz mono for on-device speech recognition. No audio stored.
+// Speaker output only (excludes Glide itself), 16kHz mono direct
+// into on-device speech recognition. No audio stored.
 @available(macOS 13.0, *)
 final class CallCaptionCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     static let shared = CallCaptionCapture()
     var stream: SCStream?
-    var onBuffer: ((AVAudioPCMBuffer) -> Void)?
+    var onSample: ((CMSampleBuffer) -> Void)?
     var onError: (() -> Void)?
     private let queue = DispatchQueue(label: "aria.call-caption", qos: .userInitiated)
-    private var converter: AVAudioConverter?
-    private var converterInFormat: AVAudioFormat?
     func start() {
         guard stream == nil else { return }
         SCShareableContent.getWithCompletionHandler { [weak self] content, error in
@@ -378,13 +376,13 @@ final class CallCaptionCapture: NSObject, SCStreamOutput, SCStreamDelegate {
             }
             let filter = SCContentFilter(display: display, excludingWindows: [])
             let cfg = SCStreamConfiguration()
-            cfg.width = 2; cfg.height = 2 // audio only, minimal video
+            cfg.width = 2; cfg.height = 2
             cfg.minimumFrameInterval = CMTime(value: 1, timescale: 1)
             cfg.queueDepth = 5
             cfg.capturesAudio = true
             cfg.excludesCurrentProcessAudio = true
-            cfg.sampleRate = 48000
-            cfg.channelCount = 2
+            cfg.sampleRate = 16000
+            cfg.channelCount = 1
             let s = SCStream(filter: filter, configuration: cfg, delegate: self)
             do { try s.addStreamOutput(self, type: .audio, sampleHandlerQueue: self.queue) }
             catch { self.onError?(); return }
@@ -394,61 +392,13 @@ final class CallCaptionCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     }
     func stop() {
         if let s = stream { Task { try? await s.stopCapture() } }
-        stream = nil; converter = nil; converterInFormat = nil
+        stream = nil
     }
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .audio, let pcm = Self.pcmBuffer(from: sampleBuffer) else { return }
-        if let mono = convertTo16kMono(pcm) { onBuffer?(mono) }
+        guard type == .audio else { return }
+        onSample?(sampleBuffer)
     }
     func stream(_ stream: SCStream, didStopWithError error: Error) { self.stream = nil; onError?() }
-    static func pcmBuffer(from sampleBuffer: CMSampleBuffer) -> AVAudioPCMBuffer? {
-        guard let fmtDesc = CMSampleBufferGetFormatDescription(sampleBuffer),
-              let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(fmtDesc)?.pointee,
-              let format = AVAudioFormat(streamDescription: [asbd].withUnsafeBufferPointer { $0.baseAddress! })
-        else { return nil }
-        let frames = AVAudioFrameCount(CMSampleBufferGetNumSamples(sampleBuffer))
-        guard frames > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
-              let block = CMSampleBufferGetDataBuffer(sampleBuffer) else { return nil }
-        buffer.frameLength = frames
-        var length = 0; var ptr: UnsafeMutablePointer<Int8>?
-        guard CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: nil,
-                                          totalLengthOut: &length, dataPointerOut: &ptr) == noErr,
-              let src = ptr else { return nil }
-        let abl = buffer.mutableAudioBufferList.pointee
-        let channels = Int(format.channelCount)
-        if format.isInterleaved || channels == 1 {
-            if let dst = abl.mBuffers.mData {
-                memcpy(dst, src, min(length, Int(abl.mBuffers.mDataByteSize)))
-            }
-        } else {
-            // Deinterleave float32 channels.
-            let bytesPerSample = 4
-            src.withMemoryRebound(to: Float.self, capacity: length / bytesPerSample) { floats in
-                for ch in 0..<channels {
-                    guard let dst = buffer.floatChannelData?[ch] else { continue }
-                    for i in 0..<Int(frames) { dst[i] = floats[i * channels + ch] }
-                }
-            }
-        }
-        return buffer
-    }
-    private func convertTo16kMono(_ input: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-        guard let outFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false) else { return nil }
-        if converter == nil || converterInFormat != input.format {
-            converter = AVAudioConverter(from: input.format, to: outFormat)
-            converterInFormat = input.format
-        }
-        guard let converter = converter else { return nil }
-        let ratio = 16000.0 / input.format.sampleRate
-        let capacity = AVAudioFrameCount(Double(input.frameLength) * ratio) + 1024
-        guard let out = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: capacity) else { return nil }
-        var fed = false; var err: NSError?
-        let status = converter.convert(to: out, error: &err) { _, outStatus in
-            if fed { outStatus.pointee = .noDataNow; return nil }
-            fed = true; outStatus.pointee = .haveData; return input
-        }
-        return (status == .haveData || status == .inputRanDry) && out.frameLength > 0 ? out : nil
-    }
 }
 #endif
 
@@ -7679,7 +7629,7 @@ extension AppDelegate {
         callCapOn = true; callCapGen += 1
         audit("call-caption start system-audio exact transcript")
         if #available(macOS 13.0, *) {
-            CallCaptionCapture.shared.onBuffer = { [weak self] buf in self?.appendCallCaptionAudio(buf) }
+            CallCaptionCapture.shared.onSample = { [weak self] buf in self?.appendCallCaptionAudio(buf) }
             CallCaptionCapture.shared.onError = { [weak self] in self?.audit("call-caption capture error, caption marks still work") }
             CallCaptionCapture.shared.start()
             startCallCaptionRecognition(gen: callCapGen)
@@ -7736,7 +7686,7 @@ extension AppDelegate {
             }
         }
     }
-    func appendCallCaptionAudio(_ buf: AVAudioPCMBuffer) {
+    func appendCallCaptionAudio(_ buf: CMSampleBuffer) {
         guard callCapOn else { return }
         if callCapRequest == nil { startCallCaptionRecognition(gen: callCapGen) }
         callCapRequest?.append(buf)
