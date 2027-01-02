@@ -27,10 +27,15 @@ case "$HOST_ARCH" in
   *) echo "Unknown host arch: $HOST_ARCH"; exit 1 ;;
 esac
 echo "Host arch: $HOST_ARCH -- building $HOST_ARCH only"
+set +e
 swiftc -O -target "${HOST_ARCH}-apple-macos12.0" \
   -framework Cocoa -framework QuartzCore -framework AVFoundation -framework CoreImage \
   -framework CryptoKit -framework Speech \
-  main.swift -o "$APP/Contents/MacOS/ForgeCut"
+  main.swift -o "$APP/Contents/MacOS/ForgeCut" > /tmp/forgecut-swiftc.log 2>&1
+SC=$?
+set -e
+cat /tmp/forgecut-swiftc.log
+if [ "$SC" -ne 0 ]; then echo "::error::swiftc exit $SC: $(grep -m5 'error:' /tmp/forgecut-swiftc.log | tr '\n' ' ' | cut -c1-900)"; exit "$SC"; fi
 chmod +x "$APP/Contents/MacOS/ForgeCut"
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "Aria Overlay Dev"; then
   codesign --force --deep --sign "Aria Overlay Dev" "$APP"
