@@ -544,7 +544,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     // live. Call present = captions only, commands hand off to call
     // (playback speech never a command); call end = commands resume.
     var talkAuto=true; var talkUserStopped=false; var talkCallActive=false; var talkAutoPrompted=false
-    var talkOn=false; var talkEngine: AVAudioEngine?; var talkRecognizer: SFSpeechRecognizer?; var talkRequest: SFSpeechAudioBufferRecognitionRequest?; var talkTask: SFSpeechRecognitionTask?; var talkPartial=""; var talkLastCaptionAt=Date.distantPast; var talkSilenceTimer: Timer?; var talkStartedAt=Date.distantPast; var talkLastCommand=""; var talkLastAck=""; var talkCaptionMs=-1; var talkGeneration=0
+    var talkOn=false; var talkEngine: AVAudioEngine?; var talkRecognizer: SFSpeechRecognizer?; var talkRequest: SFSpeechAudioBufferRecognitionRequest?; var talkTask: SFSpeechRecognitionTask?; var talkPartial=""; var talkLastCaptionAt=Date.distantPast; var talkSilenceTimer: Timer?; var talkStartedAt=Date.distantPast; var talkLastCommand=""; var talkLastAck=""; var talkCaptionMs = -1; var talkGeneration=0
     var recordAudioInput: AVAssetWriterInput?
     var voiceRecording = false; var voiceWriter: AVAssetWriter?
     var voiceInput: AVAssetWriterInput?; var voiceURL: URL?
